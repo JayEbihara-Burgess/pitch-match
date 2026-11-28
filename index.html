@@ -103,7 +103,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
   <select id="speed" aria-label="Practice speed"><option value="1">1× speed</option><option value="0.85">0.85×</option><option value="0.7">0.7×</option><option value="0.5">0.5×</option></select>
   <button class="btn pri" id="sing">Sing</button>
  </div></div>
-<p class="note">Drag the lane left or right to scrub. Tap any lyric word to jump to it. On a keyboard: space plays or pauses, and the arrow keys skip 5 s.</p>
+<p class="note">Drag the lane left or right to scrub. Tap any lyric word to jump to it. On a keyboard: space plays or pauses, the arrow keys nudge 0.1 s, and Shift + arrow skips 5 s.</p>
 <details class="take" id="lyrBox"><summary>Lyrics</summary>
  <p class="note" style="margin:6px 0 0">Paste the lyrics with one sung line per line. Auto-sync matches syllables to the notes it hears. If it drifts, use Tap to sync: play the song and tap on the first beat of each word.</p>
  <textarea id="lyrText" aria-label="Lyrics" placeholder="Paste lyrics here, one line per sung phrase"></textarea>
@@ -249,7 +249,7 @@ $('nextP').onclick=()=>{if(!ref)return;const t=player.currentTime,p=ref.phr.find
 document.addEventListener('keydown',e=>{if(tap&&e.key===' '&&!e.target.closest('textarea')){e.preventDefault();doTap();return}
  if(e.target.closest('textarea,input,select,button')&&e.key!=='Escape')return;
  if(e.key===' '){e.preventDefault();if(tap)doTap();else $('play').onclick()}
- else if(e.key==='ArrowLeft'){e.preventDefault();seekTo(player.currentTime-5)}else if(e.key==='ArrowRight'){e.preventDefault();seekTo(player.currentTime+5)}});
+ else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const d=(e.shiftKey?5:.1)*(e.key==='ArrowLeft'?-1:1);seekTo(player.currentTime+d)}});
 
 /* ---- lyrics ---- */
 const DEMO_LYR='Twinkle twinkle little star\nHow I wonder what you are\nUp above the world so high';
