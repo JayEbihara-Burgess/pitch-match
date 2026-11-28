@@ -112,7 +112,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 </details>
 <div class="bar" style="justify-content:space-between;margin-top:10px">
  <div class="legend"><span><i style="background:var(--red)"></i>Original</span><span><i style="background:var(--blue)"></i>You, on pitch</span><span><i style="background:var(--mute)"></i>You, off pitch</span></div>
- <div class="bar"><label class="chk"><input type="checkbox" id="oct" checked>Any octave counts</label><label class="chk"><input type="checkbox" id="spk">Spoken cues while singing</label></div>
+ <div class="bar"><label class="chk"><input type="checkbox" id="oct" checked>Any octave counts</label><label class="chk"><input type="checkbox" id="spk">Spoken cues while singing</label><label class="chk"><input type="checkbox" id="mon">Hear myself while singing</label><select id="mix" aria-label="What to hear on playback"><option value="ref">Hear: original</option><option value="both">Hear: original + my take</option><option value="me">Hear: my take only</option></select></div>
 </div>
 <p class="note">Wear headphones so the song doesn't leak into the mic. An isolated vocal (a cappella) tracks much better than a full mix, because instruments confuse the pitch tracker. Slow speeds keep the original key.</p>
 <div class="take" id="takeBox"><h3>No live mic? Score a recording instead</h3>
@@ -120,7 +120,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
  <div class="bar"><span class="btn fl">Record a take<input type="file" id="takeRec" accept="audio/*" capture aria-label="Record a take"></span><span class="btn fl">Upload a take<input type="file" id="takeFile" accept="audio/*,video/*" aria-label="Upload a take"></span></div></div>
 </div></main>
 <section class="band" id="results" hidden><div class="wrap">
- <div class="res"><div><div class="score" id="score">–</div><div class="status">overall score out of 100</div><button class="btn pri" id="hear" style="margin-top:14px">Hear feedback</button></div>
+ <div class="res"><div><div class="score" id="score">–</div><div class="status">overall score out of 100</div><div class="bar" style="margin-top:14px"><button class="btn pri" id="hear">Hear feedback</button><button class="btn" id="replay">Play back with my voice</button></div></div>
  <div><h2 id="headline"></h2><div class="stats" id="stats"></div></div></div>
  <div class="fig ov" id="ovBox"><canvas id="ov"></canvas></div>
  <h2>Fix these first</h2><ol class="tips" id="tips"></ol>
@@ -138,9 +138,9 @@ const median=a=>{if(!a.length)return NaN;const s=[...a].sort((x,y)=>x-y);return 
 const isV=v=>v===v&&v!==undefined;
 const player=new Audio();player.preservesPitch=true;player.webkitPreservesPitch=true;
 let ref=null,refUrl=null,liveM=null,shown=null,live=false,mic=null,stopAt=null,dirty=true,result=null,liveFrom=0,lastIdx=-1,ema=null,offCount=0,lastSpoke=0;
-const st={oct:true,spk:false,speed:1};
+const st={oct:true,spk:false,speed:1,mon:false,mix:'ref'};
 try{Object.assign(st,JSON.parse(localStorage.getItem('pm-opts')||'{}'))}catch(e){}
-$('oct').checked=!!st.oct;$('spk').checked=!!st.spk;$('speed').value=String(st.speed);
+$('oct').checked=!!st.oct;$('mon').checked=!!st.mon;$('mix').value=st.mix;$('spk').checked=!!st.spk;$('speed').value=String(st.speed);
 const save=()=>{try{localStorage.setItem('pm-opts',JSON.stringify(st))}catch(e){}};
 const say=t=>{try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.03;s.speak(u)}catch(e){}};
 
@@ -196,7 +196,7 @@ async function setRef(ab,blob,name){
  let lo=v[Math.floor(v.length*.02)]-3,hi=v[Math.floor(v.length*.98)]+3;if(hi-lo<14){const c=(hi+lo)/2;lo=c-7;hi=c+7}
  Object.assign(r,{lo,hi,phr:phrases(r),name});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;ref=r;
  if(refUrl)URL.revokeObjectURL(refUrl);refUrl=URL.createObjectURL(blob);player.src=refUrl;player.defaultPlaybackRate=player.playbackRate=st.speed;
- liveM=shown=result=null;$('results').hidden=true;$('empty').hidden=true;
+ liveM=shown=result=null;voice=null;stopVoice();player.muted=false;$('results').hidden=true;$('empty').hidden=true;
  S.textContent=`${name} · ${fmt(r.dur)} · ${r.phr.length} phrases · range ${nn(v[Math.floor(v.length*.05)])} to ${nn(v[Math.floor(v.length*.95)])}`;loadLyrics();dirty=true}
 const loadDemo=async()=>{try{const ab=await makeDemo();await setRef(ab,wav(ab),'Demo melody')}catch(e){$('refStatus').textContent='Load a song or vocal clip to begin.';$('empty').textContent='Load a song or vocal clip to begin.'}};
 $('demo').onclick=loadDemo;
@@ -229,12 +229,24 @@ function updTime(){if(!ref)return;const d=ref.dur||1,t=player.currentTime||0;if(
 function drawOv(){if(result&&!result.empty)drawRoll($('ov'),result.t0,result.t1,null)}
 
 /* ---- transport ---- */
-$('play').onclick=()=>{if(!ref||live)return;stopAt=null;if(player.paused){if(player.ended)player.currentTime=0;player.play().catch(()=>{})}else player.pause()};
-player.onplay=player.onpause=()=>{$('play').textContent=player.paused?'Play':'Pause';dirty=true};
+$('play').onclick=()=>{if(!ref)return;try{actx().resume()}catch(e){}if(!live)stopAt=null;if(player.paused){if(player.ended)player.currentTime=0;player.play().catch(()=>{})}else player.pause()};
+let outCtx=null,voice=null,vsrc=null,rec=null;
+const actx=()=>mic?mic.ctx:(outCtx||(outCtx=new(window.AudioContext||window.webkitAudioContext)()));
+function stopVoice(){if(vsrc){try{vsrc.stop()}catch(e){}vsrc=null}}
+function startVoice(){stopVoice();if(!voice||live||st.mix==='ref'||player.paused)return;const c=actx();c.resume();
+ const s=c.createBufferSource(),g=c.createGain();s.buffer=voice.buf;s.playbackRate.value=st.speed/voice.speed;g.gain.value=1.3;s.connect(g).connect(c.destination);
+ let off=voice.map(player.currentTime),when=c.currentTime;if(off<0){when-=off/s.playbackRate.value;off=0}if(off>=voice.buf.duration)return;s.start(when,off);vsrc=s}
+function applyMix(){player.muted=!live&&st.mix==='me'&&!!voice;if(!player.paused)startVoice();else stopVoice()}
+player.addEventListener('playing',startVoice);player.addEventListener('pause',stopVoice);player.addEventListener('seeking',stopVoice);
+player.addEventListener('seeked',()=>{if(!player.paused)startVoice()});
+$('mix').onchange=e=>{st.mix=e.target.value;save();applyMix()};
+$('mon').onchange=e=>{st.mon=e.target.checked;save();if(mic)mic.mon.gain.value=st.mon&&live?1:0};
+$('replay').onclick=()=>{if(!result||result.empty||!voice||live)return;st.mix='both';$('mix').value='both';save();try{actx().resume()}catch(e){}stopAt=null;applyMix();player.currentTime=result.t0;player.play().catch(()=>{});window.scrollTo({top:0,behavior:'smooth'})};
+player.onplay=player.onpause=()=>{$('play').textContent=player.paused?'Play':'Pause';if(live&&player.paused){const c=$('cue');c.className='cue';c.textContent='Paused. Still in Sing mode'}dirty=true};
 player.onended=()=>{if(live)stopLive()};
 player.onloadedmetadata=()=>{player.playbackRate=st.speed;dirty=true};
 function seekTo(t){
- if(!ref)return;t=Math.max(0,Math.min(ref.dur-.05,t));player.currentTime=t;
+ if(!ref)return;t=Math.max(0,Math.min(ref.dur-(live?.3:.05),t));player.currentTime=t;
  if(live){const i=Math.max(0,Math.round((t-ref.off)/ref.H)-2);liveM.fill(NaN,i);lastIdx=-1;if(t<liveFrom)liveFrom=t;ema=null}
  dirty=true}
 $('seek').oninput=e=>{if(ref)seekTo(e.target.value/1000*ref.dur)};
@@ -331,13 +343,19 @@ async function startLive(from,until){
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){noMic();return}
  try{if(!mic){const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
    const ctx=new(window.AudioContext||window.webkitAudioContext)(),an=ctx.createAnalyser(),f=Math.max(1,Math.round(ctx.sampleRate/11025));
-   an.fftSize=2**Math.ceil(Math.log2(1024*f));ctx.createMediaStreamSource(s).connect(an);
-   mic={ctx,an,f,sr:ctx.sampleRate/f,buf:new Float32Array(an.fftSize),dec:new Float32Array(1024)}}
+   an.fftSize=2**Math.ceil(Math.log2(1024*f));const src=ctx.createMediaStreamSource(s);src.connect(an);
+   const mon=ctx.createGain();mon.gain.value=0;src.connect(mon).connect(ctx.destination);
+   const sp=ctx.createScriptProcessor(2048,1,1),z=ctx.createGain();z.gain.value=0;src.connect(sp);sp.connect(z).connect(ctx.destination);
+   sp.onaudioprocess=e=>{if(!live||!rec||player.paused||player.seeking)return;const x=e.inputBuffer.getChannelData(0),R=ctx.sampleRate,
+    lat=.06+(ctx.outputLatency||0)+(ctx.baseLatency||0),exp=Math.round((player.currentTime-lat-x.length/R)/rec.speed*R);
+    if(Math.abs(rec.pos-exp)>.08*R)rec.pos=exp;if(rec.pos>=0&&rec.pos+x.length<rec.data.length){rec.data.set(x,rec.pos);rec.used=true}rec.pos+=x.length};
+   mic={ctx,an,f,mon,sp,sr:ctx.sampleRate/f,buf:new Float32Array(an.fftSize),dec:new Float32Array(1024)}}
   await mic.ctx.resume()}catch(e){noMic();return}
  if(from!=null)player.currentTime=from;else if(player.ended||player.currentTime>=ref.dur-.5)player.currentTime=0;
- liveM=new Float32Array(ref.m.length).fill(NaN);shown=liveM;result=null;$('results').hidden=true;
+ liveM=new Float32Array(ref.m.length).fill(NaN);shown=liveM;stopVoice();player.muted=false;mic.mon.gain.value=st.mon?1:0;
+ rec={speed:st.speed,pos:-1,used:false,data:new Float32Array(Math.ceil((ref.dur/st.speed+2)*mic.ctx.sampleRate))};result=null;$('results').hidden=true;
  live=true;liveFrom=player.currentTime;lastIdx=-1;ema=null;offCount=0;stopAt=until??null;
- $('sing').textContent='Stop';$('play').disabled=true;
+ $('sing').textContent='Stop';
  try{await player.play()}catch(e){}}
 function liveStep(){
  const{an,f,sr,buf,dec}=mic;an.getFloatTimeDomainData(buf);const o=buf.length-1024*f;let ss=0;
@@ -355,10 +373,12 @@ function liveStep(){
  else if(isV(a)){c.className='cue';c.textContent='Sing!';ema=null;$('rCents').textContent=`target ${nn(a)}`}
  else{ema=null;const nx=ref.phr.find(p=>p.s>idx),w=nx?(nx.s-idx)*ref.H/st.speed:99;c.className='cue';c.textContent=w<1.8?`Get ready: ${nn(ref.m[nx.s])}`:'Rest';$('rCents').textContent='between phrases'}}
 function stopLive(silent){
- if(!live)return;live=false;player.pause();$('sing').textContent='Sing';$('play').disabled=false;const c=$('cue');c.className='cue';c.textContent='Press Sing to try again';
+ if(!live)return;live=false;player.pause();mic.mon.gain.value=0;$('sing').textContent='Sing';const c=$('cue');c.className='cue';c.textContent='Press Sing to try again';
  if(silent)return;
  const lm=liveM,H=ref.H,off=ref.off,from=Math.round((liveFrom-off)/H),to=Math.round((player.currentTime-off)/H);
- show(compare(t=>{const i=Math.round((t-off)/H);return i>=0&&i<lm.length?lm[i]:NaN},-.6,.6,[from,to]))}
+ const res=compare(t=>{const i=Math.round((t-off)/H);return i>=0&&i<lm.length?lm[i]:NaN},-.6,.6,[from,to]);
+ if(rec&&rec.used){const R=mic.ctx.sampleRate,b=mic.ctx.createBuffer(1,rec.data.length,R);b.getChannelData(0).set(rec.data);const sp=rec.speed,lg=res.empty?0:res.lag;voice={buf:b,speed:sp,map:t=>(t+lg)/sp}}
+ rec=null;show(res);applyMix()}
 
 /* ---- scoring ---- */
 function compare(sample,lagLo,lagHi,range){
@@ -399,7 +419,7 @@ function tipsFor(q){const t=[];
  if(!t.length&&q.acc<.7)t.push('The pitch wanders inside this phrase. Try it at 0.7× until each note locks in.');
  return t}
 function show(res){
- result=res;$('results').hidden=false;
+ result=res;$('results').hidden=false;$('replay').hidden=!voice;
  if(res.empty){shown=liveM;$('score').textContent='–';$('headline').textContent='I couldn’t hear you singing over the melody';
   $('stats').innerHTML='<div><span>Check</span><b>Mic permission, input volume, and that you sang during the phrases</b></div>';$('tips').innerHTML='';$('ovBox').hidden=true;res.speech='I couldn’t hear you singing. Check your microphone and try again.';$('results').scrollIntoView({behavior:'smooth'});return}
  $('ovBox').hidden=false;shown=res.u;dirty=true;
@@ -431,6 +451,7 @@ async function loadTake(file){
  try{const ab=await decode(file),tk=await analyze(ab,p=>M.textContent=`Analysing your take… ${Math.round(p*100)}%`);
   M.textContent='Lining it up with the original…';await sleep();
   const res=compare(t=>{const i=Math.round((t-tk.off)/tk.H);return i>=0&&i<tk.m.length?tk.m[i]:NaN},-ref.dur,tk.dur,null);
+  if(!res.empty){const lg=res.lag;voice={buf:ab,speed:1,map:t=>t+lg}}
   M.textContent=res.empty?'Couldn’t hear singing in that recording. Try again closer to the mic.':'Scored. Results are below, and your take is drawn on the lane.';show(res)}
  catch(e){M.textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}}
 $('takeRec').onchange=$('takeFile').onchange=e=>{const f=e.target.files[0];if(f)loadTake(f);e.target.value=''};
