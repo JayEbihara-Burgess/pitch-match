@@ -225,7 +225,7 @@ function drawLane(){
  const c=$('lane'),now=player.currentTime||0,span=c.clientWidth<520?4:6;drawRoll(c,now-span*.3,now+span*.7,now);
  drawLyrics(now);
  if(ref&&!live){const a=refAt(Math.round((now-ref.off)/ref.H));$('rNote').textContent=isV(a)?nn(a):'–';$('rCents').textContent='target note'}}
-function updTime(){if(!ref)return;const d=ref.dur||1,t=player.currentTime||0;if(document.activeElement!==$('seek'))$('seek').value=Math.round(t/d*1000);$('time').textContent=`${fmt(t)} / ${fmt(d)}`}
+function updTime(){if(!ref)return;const d=ref.dur||1,t=player.currentTime||0;if(document.activeElement!==$('seek'))$('seek').value=Math.round(t/d*1000);$('time').textContent=`${fmt(t)}.${Math.floor((t%1)*10)} / ${fmt(d)}`}
 function drawOv(){if(result&&!result.empty)drawRoll($('ov'),result.t0,result.t1,null)}
 
 /* ---- transport ---- */
