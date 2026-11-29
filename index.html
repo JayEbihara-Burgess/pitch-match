@@ -73,6 +73,14 @@ ol.tips p{margin:0 0 4px}
 details.take summary{cursor:pointer;font-weight:700;font-size:18px;min-height:32px}
 textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);margin:10px 0;resize:vertical}
 .grp{display:flex;gap:8px;align-items:center}
+.qgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:26px}
+@media(min-width:700px){.qgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qc{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px}.qc h3{margin:0 0 10px;font-size:17px}.qc p{margin:4px 0 0;font-size:15px}
+.mtr{display:grid;grid-template-columns:4.6em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin:6px 0}.mtr span{color:var(--mute)}
+.mtr i{height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}.mtr i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:#e4002b;border-radius:5px}
+.mtr.you i::after{background:var(--blue)}.mtr b{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}.qc .vd{font-weight:700;margin:10px 0 2px}
+.hud{display:grid;gap:5px;margin-top:10px;width:150px;margin-left:auto}.hud div{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:6px;align-items:center;font-size:12px;color:var(--mute);text-align:left}
+.hud i{height:7px;border-radius:4px;background:var(--line);position:relative}.hud i b{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--blue);width:0;display:block;font-size:0}.hud i em{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#e4002b;border-radius:2px;left:0}
 .mixer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px 14px;border-top:2px solid var(--ink)}
 .mixer>span{font-size:14px;color:var(--mute)}@media(max-width:600px){.mixer>span{display:none}.mixer .tg{flex:1 1 0;justify-content:center}}
 .tg{font:700 15px/1 Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
@@ -98,7 +106,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
  <div class="bar"><span class="btn fl">Vocals file<input type="file" id="vocFile" accept="audio/*,video/*" aria-label="Vocals file"></span><span class="btn fl">Music file<input type="file" id="musFile" accept="audio/*,video/*" aria-label="Music file"></span><span class="status" id="stemsMsg"></span></div></div>
 <div class="stage">
  <div class="fig" id="laneBox"><canvas id="lane"></canvas>
-  <div class="read"><b id="rNote">–</b><span id="rCents">target note</span></div>
+  <div class="read"><b id="rNote">–</b><span id="rCents">target note</span><div class="hud" id="hud" hidden><div>Tone<i><b id="hT"></b><em id="hTr"></em></i></div><div>Volume<i><b id="hV"></b><em id="hVr"></em></i></div><div>Clarity<i><b id="hC"></b><em id="hCr"></em></i></div></div></div>
   <div class="cue" id="cue">Press Sing to start</div>
   <div class="empty" id="empty">Loading the demo melody…</div></div>
  <div class="mixer" id="mixer" hidden><span>Hear while singing</span><button class="tg" id="tgV" aria-pressed="true">Vocals</button><button class="tg" id="tgM" aria-pressed="true">Music</button></div>
@@ -134,6 +142,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
  <div class="res"><div><div class="score" id="score">–</div><div class="status">overall score out of 100</div><div class="bar" style="margin-top:14px"><button class="btn pri" id="hear">Hear feedback</button><button class="btn" id="replay">Play back with my voice</button></div></div>
  <div><h2 id="headline"></h2><div class="stats" id="stats"></div></div></div>
  <div class="fig ov" id="ovBox"><canvas id="ov"></canvas></div>
+ <h2>Voice quality</h2><p class="note" style="margin:-4px 0 14px">Measured against the original on the notes you both sang. Mics and studio processing colour these numbers, so treat them as a direction to work in. They’re most reliable with an isolated vocal.</p><div class="qgrid" id="qual"></div>
  <h2>Fix these first</h2><ol class="tips" id="tips"></ol>
 </div></section>
 <script>
@@ -152,7 +161,7 @@ const mp=new Audio();mp.preservesPitch=true;mp.webkitPreservesPitch=true;let mpU
 function playAll(){const pr=player.play();if(mpUrl){try{mp.currentTime=player.currentTime;mp.playbackRate=player.playbackRate;mp.play().catch(()=>{})}catch(e){}}return pr}
 player.addEventListener('pause',()=>mp.pause());player.addEventListener('seeked',()=>{if(mpUrl)mp.currentTime=player.currentTime});
 player.addEventListener('ratechange',()=>{mp.playbackRate=player.playbackRate});player.addEventListener('playing',()=>{if(mpUrl&&mp.paused){mp.currentTime=player.currentTime;mp.play().catch(()=>{})}});
-let ref=null,refUrl=null,liveM=null,shown=null,live=false,mic=null,stopAt=null,dirty=true,result=null,liveFrom=0,lastIdx=-1,ema=null,offCount=0,lastSpoke=0;
+let liveR=null,liveC=null,liveQ=null,hudS=null,ref=null,refUrl=null,liveM=null,shown=null,live=false,mic=null,stopAt=null,dirty=true,result=null,liveFrom=0,lastIdx=-1,ema=null,offCount=0,lastSpoke=0;
 const st={oct:true,spk:false,speed:1,mon:false,mix:'ref',vOn:true,mOn:true};
 try{Object.assign(st,JSON.parse(localStorage.getItem('pm-opts')||'{}'))}catch(e){}
 $('oct').checked=!!st.oct;$('mon').checked=!!st.mon;$('mix').value=st.mix;$('spk').checked=!!st.spk;$('speed').value=String(st.speed);
@@ -160,10 +169,22 @@ const save=()=>{try{localStorage.setItem('pm-opts',JSON.stringify(st))}catch(e){
 const say=t=>{try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.03;s.speak(u)}catch(e){}};
 
 /* ---- pitch detection (YIN) ---- */
+let yQ=0;
+const FP=(()=>{const N=1024,rev=new Uint16Array(N),c=new Float32Array(N/2),sn=new Float32Array(N/2),w=new Float32Array(N);for(let i=0;i<N;i++){let r=0;for(let j=0;j<10;j++)r|=((i>>j)&1)<<(9-j);rev[i]=r;w[i]=.5-.5*Math.cos(2*Math.PI*i/N)}
+ for(let i=0;i<N/2;i++){c[i]=Math.cos(2*Math.PI*i/N);sn[i]=-Math.sin(2*Math.PI*i/N)}return{N,rev,c,sn,w,re:new Float32Array(N),im:new Float32Array(N)}})();
+let spR=NaN;
+function centroid(b,sr,f0){const{N,rev,c,sn,w,re,im}=FP;for(let i=0;i<N;i++){re[rev[i]]=b[i]*w[i];im[rev[i]]=0}
+ for(let z=2;z<=N;z<<=1){const h=z>>1,st=N/z;for(let i=0;i<N;i+=z)for(let j=0,k=0;j<h;j++,k+=st){const a=i+j,q=a+h,tr=re[q]*c[k]-im[q]*sn[k],ti=re[q]*sn[k]+im[q]*c[k];re[q]=re[a]-tr;im[q]=im[a]-ti;re[a]+=tr;im[a]+=ti}}
+ const bin=sr/N,M=FP.mg||(FP.mg=new Float32Array(N/2));let eh=0,et=0;for(let k=0;k<N/2;k++)M[k]=Math.hypot(re[k],im[k]);
+ for(let k=Math.ceil(100/bin);k<N/2&&k*bin<=5000;k++){const fk=k*bin,nh=Math.round(fk/f0),e=M[k]*M[k];et+=e;if(nh>=1&&Math.abs(fk-nh*f0)<=Math.max(2*bin,.025*fk))eh+=e}
+ spR=et?eh/et:NaN;const at=f=>{const k=Math.round(f/bin);return k>0&&k<N/2-1?(M[k-1]+M[k]+M[k+1])/3:0};let hc=0,hs=0;
+ for(let h=1;h*f0<=5000;h++){const kc=Math.round(h*f0/bin),w=Math.max(2,Math.round(.025*h*f0/bin));let pk=0;for(let k=Math.max(1,kc-w);k<=Math.min(N/2-1,kc+w);k++)pk=Math.max(pk,M[k]);
+  const c=Math.max(0,pk-(at((h-.5)*f0)+at((h+.5)*f0))/2);hc+=c*h*f0;hs+=c}return hs?hc/hs:NaN}
 function yin(b,sr){
  const h=b.length>>1,minT=Math.max(2,Math.floor(sr/1000)),maxT=Math.min(h-2,Math.ceil(sr/70)),d=new Float32Array(maxT+2);
  for(let t=1;t<=maxT+1;t++){let s=0;for(let i=0;i<h;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
  let run=0;for(let t=1;t<=maxT+1;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+ let mn=1;for(let t=minT;t<=maxT;t++)if(d[t]<mn)mn=d[t];yQ=Math.max(0,Math.min(1,1-mn));
  for(let t=minT;t<=maxT;t++){if(d[t]<.15){while(t<maxT&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t],e=d[t+1],den=a-2*c+e;return sr/(t+(den?(a-e)/(2*den):0))}}
  return 0}
 function clean(m){
@@ -179,9 +200,9 @@ async function analyze(ab,prog){
  for(let i=0;i<len;i++){let s=0;const o=i*f;for(const c of ch)for(let j=0;j<f;j++)s+=c[o+j];x[i]=s/k}
  const W=1024,hop=256,n=Math.max(0,Math.floor((len-W)/hop)+1),rms=new Float32Array(n);
  for(let j=0;j<n;j++){let s=0;for(let i=j*hop,e=i+W;i<e;i++)s+=x[i]*x[i];rms[j]=Math.sqrt(s/W)}
- const so=Float32Array.from(rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(n*.95)]||0)),m=new Float32Array(n).fill(NaN);
- for(let j=0;j<n;j++){if(rms[j]>=thr){const hz=yin(x.subarray(j*hop,j*hop+W),sr);if(hz>=70&&hz<=1000)m[j]=midi(hz)}if(j%400===0){prog&&prog(j/n);await sleep()}}
- return{H:hop/sr,off:W/(2*sr),m:clean(m),rms,dur:ab.duration}}
+ const so=Float32Array.from(rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(n*.95)]||0)),m=new Float32Array(n).fill(NaN),cen=new Float32Array(n).fill(NaN),clr=new Float32Array(n).fill(NaN),db=new Float32Array(n).fill(NaN);
+ for(let j=0;j<n;j++){if(rms[j]>=thr){const fr=x.subarray(j*hop,j*hop+W),hz=yin(fr,sr);if(hz>=70&&hz<=1000){m[j]=midi(hz);cen[j]=centroid(fr,sr,hz);clr[j]=spR;db[j]=20*Math.log10(rms[j])}}if(j%400===0){prog&&prog(j/n);await sleep()}}
+ return{H:hop/sr,off:W/(2*sr),raw:m,m:clean(m),rms,cen,clr,db,dur:ab.duration}}
 function phrases(r){
  const m=r.m,gap=Math.round(.15/r.H),minL=Math.round(.2/r.H),out=[];let s=-1,last=-1;
  const push=(a,b)=>{if(b-a+1>=minL)out.push({s:a,e:b})};
@@ -210,7 +231,7 @@ async function setRef(ab,blob,name,o={}){
  const v=[...r.m].filter(isV).sort((a,b)=>a-b);
  if(v.length<10){S.textContent=`Couldn't find a clear melody in “${name}”. Try an isolated vocal.`;return}
  let lo=v[Math.floor(v.length*.02)]-3,hi=v[Math.floor(v.length*.98)]+3;if(hi-lo<14){const c=(hi+lo)/2;lo=c-7;hi=c+7}
- Object.assign(r,{lo,hi,phr:phrases(r),name});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;ref=r;
+ Object.assign(r,{lo,hi,phr:phrases(r),name});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;r.dbMed=median([...r.db].filter(isV));ref=r;
  if(refUrl)URL.revokeObjectURL(refUrl);refUrl=URL.createObjectURL(blob);player.src=refUrl;player.defaultPlaybackRate=player.playbackRate=st.speed;
  if(!o.keepMusic){if(mpUrl)URL.revokeObjectURL(mpUrl);mpUrl=null;mp.removeAttribute('src');if(o.music)setMusic(o.music)}mp.defaultPlaybackRate=st.speed;
 $('mixer').hidden=!mpUrl;
@@ -377,17 +398,23 @@ async function startLive(from,until){
    mic={ctx,an,f,mon,sp,sr:ctx.sampleRate/f,buf:new Float32Array(an.fftSize),dec:new Float32Array(1024)}}
   await mic.ctx.resume()}catch(e){noMic();return}
  if(from!=null)player.currentTime=from;else if(player.ended||player.currentTime>=ref.dur-.5)player.currentTime=0;
- liveM=new Float32Array(ref.m.length).fill(NaN);shown=liveM;stopVoice();player.muted=false;mic.mon.gain.value=st.mon?1:0;
+ liveM=new Float32Array(ref.m.length).fill(NaN);liveR=new Float32Array(ref.m.length).fill(NaN);liveC=new Float32Array(ref.m.length).fill(NaN);liveQ=new Float32Array(ref.m.length).fill(NaN);hudS=null;$('hud').hidden=false;shown=liveM;stopVoice();player.muted=false;mic.mon.gain.value=st.mon?1:0;
  rec={speed:st.speed,pos:-1,used:false,data:new Float32Array(Math.ceil((ref.dur/st.speed+2)*mic.ctx.sampleRate))};result=null;$('results').hidden=true;
  live=true;liveFrom=player.currentTime;lastIdx=-1;ema=null;offCount=0;stopAt=until??null;
  $('sing').textContent='Stop';
  try{await playAll()}catch(e){}}
+function hud(i,db,cen,q){const ri=(()=>{for(let k=0;k<=3;k++){if(isV(ref.cen[i+k]))return i+k;if(isV(ref.cen[i-k]))return i-k}return -1})();
+ if(!hudS)hudS={med:db,t:0,v:0,c:0};const H=hudS;H.med+=(db-H.med)*.01;const sm=(k,x)=>H[k]+=(x-H[k])*.25;
+ const tW=x=>Math.max(0,Math.min(100,(x-300)/27)),vW=x=>Math.max(0,Math.min(100,(x+15)/25*100));
+ sm('t',tW(cen));sm('v',vW(db-H.med));sm('c',clar(q));$('hT').style.width=H.t+'%';$('hV').style.width=H.v+'%';$('hC').style.width=H.c+'%';
+ const show=ri>=0;for(const id of['hTr','hVr','hCr'])$(id).style.display=show?'':'none';
+ if(show){$('hTr').style.left=tW(ref.cen[ri])+'%';$('hVr').style.left=vW(ref.db[ri]-ref.dbMed)+'%';$('hCr').style.left=clar(ref.clr[ri])+'%'}}
 function liveStep(){
  const{an,f,sr,buf,dec}=mic;an.getFloatTimeDomainData(buf);const o=buf.length-1024*f;let ss=0;
  for(let i=0;i<1024;i++){let s=0;for(let j=0;j<f;j++)s+=buf[o+i*f+j];s/=f;dec[i]=s;ss+=s*s}
- let m=NaN;if(Math.sqrt(ss/1024)>.008){const hz=yin(dec,sr);if(hz>=70&&hz<=1000)m=midi(hz)}
+ let m=NaN,fq=NaN,fc=NaN;const rmsL=Math.sqrt(ss/1024);if(rmsL>.008){const hz=yin(dec,sr);if(hz>=70&&hz<=1000){m=midi(hz);fc=centroid(dec,sr,hz);fq=spR}}
  const lat=.06+(mic.ctx.outputLatency||0)+(mic.ctx.baseLatency||0),idx=Math.round((player.currentTime-lat-512/sr-ref.off)/ref.H);
- if(isV(m)&&idx>=0&&idx<liveM.length){if(lastIdx>=0&&idx>lastIdx&&idx-lastIdx<=3)for(let k=lastIdx+1;k<idx;k++)liveM[k]=m;liveM[idx]=m;lastIdx=idx}
+ if(isV(m)&&idx>=0&&idx<liveM.length){if(lastIdx>=0&&idx>lastIdx&&idx-lastIdx<=3)for(let k=lastIdx+1;k<idx;k++)liveM[k]=m;liveM[idx]=m;liveR[idx]=20*Math.log10(rmsL);liveC[idx]=fc;liveQ[idx]=fq;lastIdx=idx;hud(idx,liveR[idx],fc,fq)}
  const a=refAt(idx),c=$('cue');
  $('rNote').textContent=isV(m)?nn(m):'–';
  if(isV(a)&&isV(m)){let d=m-a;if(st.oct)d-=12*Math.round(d/12);ema=ema==null?d:ema*.8+d*.2;
@@ -398,15 +425,16 @@ function liveStep(){
  else if(isV(a)){c.className='cue';c.textContent='Sing!';ema=null;$('rCents').textContent=`target ${nn(a)}`}
  else{ema=null;const nx=ref.phr.find(p=>p.s>idx),w=nx?(nx.s-idx)*ref.H/st.speed:99;c.className='cue';c.textContent=w<1.8?`Get ready: ${nn(ref.m[nx.s])}`:'Rest';$('rCents').textContent='between phrases'}}
 function stopLive(silent){
- if(!live)return;live=false;player.pause();mic.mon.gain.value=0;$('sing').textContent='Sing';const c=$('cue');c.className='cue';c.textContent='Press Sing to try again';
+ if(!live)return;live=false;player.pause();$('hud').hidden=true;mic.mon.gain.value=0;$('sing').textContent='Sing';const c=$('cue');c.className='cue';c.textContent='Press Sing to try again';
  if(silent)return;
  const lm=liveM,H=ref.H,off=ref.off,from=Math.round((liveFrom-off)/H),to=Math.round((player.currentTime-off)/H);
- const res=compare(t=>{const i=Math.round((t-off)/H);return i>=0&&i<lm.length?lm[i]:NaN},-.6,.6,[from,to]);
+ const at=t=>{const i=Math.round((t-off)/H);return i>=0&&i<lm.length?i:-1};
+ const res=compare(t=>{const i=at(t);return i>=0?lm[i]:NaN},-.6,.6,[from,to],{at,raw:lm,db:liveR,cen:liveC,clr:liveQ});
  if(rec&&rec.used){const R=mic.ctx.sampleRate,b=mic.ctx.createBuffer(1,rec.data.length,R);b.getChannelData(0).set(rec.data);const sp=rec.speed,lg=res.empty?0:res.lag;voice={buf:b,speed:sp,map:t=>(t+lg)/sp}}
  rec=null;show(res);applyMix()}
 
 /* ---- scoring ---- */
-function compare(sample,lagLo,lagHi,range){
+function compare(sample,lagLo,lagHi,range,feat){
  const R=ref.m,n=R.length,H=ref.H,off=ref.off,fold=st.oct;
  const score=(lag,step)=>{let s=0;for(let i=0;i<n;i+=step){const a=R[i];if(!isV(a))continue;const b=sample(i*H+off+lag);if(!isV(b))continue;let d=b-a;if(fold)d=((d%12)+18)%12-6;const e=Math.abs(d);if(e<2)s+=1-e/2}return s};
  const cs=Math.max(H,Math.min(.1,(lagHi-lagLo)/40));let best=0,bs=-1;
@@ -428,9 +456,12 @@ function compare(sample,lagLo,lagHi,range){
   if(!isV(u[p.e+w]))for(let i=p.e+w-1;i>=p.s;i--)if(isV(u[i])){rel=(i-p.e)*H*1000;break}
   if(oi>=0){const e=[];for(let i=oi;i<oi+5;i++)if(isV(u[i])&&isV(R[i]))e.push((u[i]-R[i])*100);const md=median(dd);scoop=e.length>=3&&e.reduce((s,x)=>s+x,0)/e.length<-70&&md>-40}
   qs.push({t:p.s*H+off,te:p.e*H+off,note:median(rn),acc:Nv?h/Nv:0,cov:Nv?V/Nv:0,med:median(dd),on,rel,scoop})}
+ let Q=null;if(feat){const U={m:u,raw:new Float32Array(n).fill(NaN),db:new Float32Array(n).fill(NaN),cen:new Float32Array(n).fill(NaN),clr:new Float32Array(n).fill(NaN)};
+  for(let i=0;i<n;i++){const j=feat.at(i*H+off+best);if(j<0)continue;U.raw[i]=feat.raw[j]-k;U.db[i]=feat.db[j];U.cen[i]=feat.cen[j];U.clr[i]=feat.clr[j]}
+  try{Q=quality(ph,qs,U)}catch(e){Q=null}}
  const acc=tot?hits/tot:0,ons=qs.filter(q=>q.on!=null&&q.cov>.3).map(q=>q.on),mOn=ons.length?ons.reduce((s,x)=>s+x,0)/ons.length:null;
  const tim=ons.length?ons.reduce((s,x)=>s+Math.max(0,1-Math.abs(x)/300),0)/ons.length:acc;
- return{u,lag:best,k,qs,acc,cov:tot?sung/tot:0,bias:median(all),mOn,live:!!range,score:Math.round(100*(.75*acc+.25*tim)),t0:Math.max(0,ph[0].s*H+off-.6),t1:ph[ph.length-1].e*H+off+.6}}
+ return{u,Q,lag:best,k,qs,acc,cov:tot?sung/tot:0,bias:median(all),mOn,live:!!range,score:Math.round(100*(.75*acc+.25*tim)),t0:Math.max(0,ph[0].s*H+off-.6),t1:ph[ph.length-1].e*H+off+.6}}
 function tipsFor(q){const t=[];
  if(q.cov<.15)return['You didn’t sing this one. Come in on the first word.'];
  if(q.cov<.6)t.push(`You dropped out for ${Math.round((1-q.cov)*100)}% of it. Keep the sound going and breathe before the phrase, not in it.`);
@@ -441,12 +472,13 @@ function tipsFor(q){const t=[];
  else if(q.on!=null&&q.on<-120)t.push(`Came in ${Math.round(-q.on)} ms early. Wait for it.`);
  if(q.rel!=null&&q.rel<-200)t.push(`Cut the end ${(-q.rel/1000).toFixed(1)} s short. Hold the last note to full length.`);
  else if(q.rel!=null&&q.rel>250)t.push(`Held the end ${(q.rel/1000).toFixed(1)} s too long. Release with the original.`);
+ if(q.x)t.push(...q.x);
  if(!t.length&&q.acc<.7)t.push('The pitch wanders inside this phrase. Try it at 0.7× until each note locks in.');
  return t}
 function show(res){
  result=res;$('results').hidden=false;$('replay').hidden=!voice;
  if(res.empty){shown=liveM;$('score').textContent='–';$('headline').textContent='I couldn’t hear you singing over the melody';
-  $('stats').innerHTML='<div><span>Check</span><b>Mic permission, input volume, and that you sang during the phrases</b></div>';$('tips').innerHTML='';$('ovBox').hidden=true;res.speech='I couldn’t hear you singing. Check your microphone and try again.';$('results').scrollIntoView({behavior:'smooth'});return}
+  $('stats').innerHTML='<div><span>Check</span><b>Mic permission, input volume, and that you sang during the phrases</b></div>';$('tips').innerHTML='';$('qual').innerHTML='';$('ovBox').hidden=true;res.speech='I couldn’t hear you singing. Check your microphone and try again.';$('results').scrollIntoView({behavior:'smooth'});return}
  $('ovBox').hidden=false;shown=res.u;dirty=true;
  const s=res.score,head=s>=85?'Locked in: a close match':s>=65?'Close. A few phrases to tidy':s>=40?'Getting there. Work the phrases below':'Early days. Slow it down and take it a phrase at a time';
  $('score').textContent=s;$('headline').textContent=head;
@@ -455,12 +487,14 @@ function show(res){
  const rows=[['Pitch accuracy',`${Math.round(res.acc*100)}% within 50¢`],['Tendency',bias],['Timing',timing],['Melody covered',`${Math.round(res.cov*100)}%`]];
  if(res.k)rows.push(['Octave',`${res.k<0?'Down':'Up'} ${Math.abs(res.k/12)}, counted as a match`]);
  if(res.live&&Math.abs(res.lag)>.04)rows.push(['Device delay corrected',`${Math.round(Math.abs(res.lag)*1000)} ms`]);
+ const QC=res.Q?qualityCards(res.Q):null;$('qual').innerHTML=QC?QC.html:'<p class="note">Sing a little more of the song to get a voice-quality read.</p>';
  $('stats').innerHTML=rows.map(([a,v])=>`<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('');
  const bad=res.qs.map((q,i)=>({q,i,tips:tipsFor(q)})).filter(x=>x.tips.length||x.q.acc<.85).sort((a,b)=>a.q.acc-b.q.acc).slice(0,5);
  $('tips').innerHTML=bad.length?bad.map(x=>`<li><div class="tt">${fmt(x.q.t)}<small>${esc(nn(x.q.note))} · ${Math.round(x.q.acc*100)}%</small></div><div>${(x.tips.length?x.tips:['Nearly there. A couple of notes slipped.']).map(t=>`<p>${esc(t)}</p>`).join('')}</div><div class="acts"><button class="btn sm" data-a="hear" data-i="${x.i}">Listen</button><button class="btn sm" data-a="sing" data-i="${x.i}">Sing it</button></div></li>`).join('')
   :'<li><div class="tt">All</div><div><p>Every phrase landed within 50 cents. Try 1× speed, or a harder song.</p></div><div></div></li>';
  const g=[];g.push(`${head}. You scored ${s}.`);if(Math.abs(b)>12)g.push(b>0?`You tend to sing sharp, by about ${b} cents.`:`You tend to sing flat, by about ${-b} cents.`);
  if(mo!=null&&Math.abs(mo)>=60)g.push(mo>0?'You are coming in a little late.':'You are rushing in a little early.');
+ if(QC&&QC.spoken.length)g.push(QC.spoken.slice(0,2).join(' '));
  if(bad[0]&&bad[0].tips[0])g.push(`At ${Math.floor(bad[0].q.t/60)} minutes ${Math.floor(bad[0].q.t%60)} seconds: ${bad[0].tips[0]}`);
  res.speech=g.join(' ');
  requestAnimationFrame(drawOv);$('results').scrollIntoView({behavior:'smooth'})}
@@ -469,13 +503,89 @@ $('tips').onclick=e=>{const btn=e.target.closest('button[data-a]');if(!btn||!res
  if(btn.dataset.a==='hear'){player.currentTime=Math.max(0,q.t-.6);stopAt=q.te+.3;playAll().catch(()=>{})}
  else startLive(Math.max(0,q.t-2),q.te+.5);window.scrollTo({top:0,behavior:'smooth'})};
 
+/* ---- voice quality: timbre, loudness, onset & vibrato, breathiness ---- */
+function vibOf(a,s,e,H){const skip=Math.round(.08/H),xs=[];for(let i=s+skip;i<=e;i++){if(!isV(a[i]))return null;xs.push(a[i])}if(xs.length<14)return null;
+ const w=4,r=[];for(let j=w;j<xs.length-w;j++){let t=0;for(let k=j-w;k<=j+w;k++)t+=xs[k];r.push(xs[j]-t/(2*w+1))}
+ const rm=v=>Math.sqrt(v.reduce((s,x)=>s+x*x,0)/Math.max(1,v.length));let zc=0;for(let j=1;j<r.length;j++)if((r[j-1]<0)!==(r[j]<0))zc++;
+ const ex=rm(r)*Math.SQRT2*100,rate=zc/2/(r.length*H),h=r.length>>1,on=ex>=18&&rate>=3.5&&rate<=9;return{ex,rate,on,late:on&&rm(r.slice(0,h))<rm(r.slice(h))*.5}}
+function approach(a,s,H){let j=-1;for(let i=s-2;i<=s+5;i++)if(isV(a[i])&&isV(a[i+1])&&isV(a[i+2])){j=i;break}if(j<0)return null;
+ const st=[];for(let i=j+4;i<=j+12;i++)if(isV(a[i]))st.push(a[i]);if(st.length<4)return null;return{d:(a[j]+a[j+1]+a[j+2])/3-median(st),j}}
+function attackMs(db,j,H){if(j==null||!isV(db[j]))return null;let pk=-1e9;for(let i=j;i<j+12;i++)if(isV(db[i]))pk=Math.max(pk,db[i]);for(let i=j;i<j+12;i++)if(isV(db[i])&&db[i]>=pk-3)return(i-j)*H*1000;return null}
+function quality(ph,qs,U){
+ const R=ref,H=R.H,V=[];for(const p of ph)for(let i=p.s;i<=p.e;i++)if(isV(R.m[i])&&isV(U.m[i])&&isV(R.cen[i])&&isV(U.cen[i])&&isV(R.db[i])&&isV(U.db[i]))V.push(i);
+ if(V.length<20)return null;
+ const pc=(a,q)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(q*s.length))]},avg=a=>a.reduce((s,x)=>s+x,0)/Math.max(1,a.length);
+ const rc=median(V.map(i=>R.cen[i])),uc=median(V.map(i=>U.cen[i]));
+ const rd=V.map(i=>R.db[i]),ud=V.map(i=>U.db[i]),rm=median(rd),um=median(ud),rR=pc(rd,.9)-pc(rd,.1),uR=pc(ud,.9)-pc(ud,.1);
+ const sm=a=>a.map((_,j)=>{let s=0,c=0;for(let k=j-3;k<=j+3;k++)if(k>=0&&k<a.length){s+=a[k];c++}return s/c}),A=sm(rd),B=sm(ud),ma=avg(A),mb=avg(B);
+ let sab=0,saa=0,sbb=0;for(let j=0;j<A.length;j++){sab+=(A[j]-ma)*(B[j]-mb);saa+=(A[j]-ma)**2;sbb+=(B[j]-mb)**2}const corr=saa&&sbb?sab/Math.sqrt(saa*sbb):0;
+ const rq=median(V.map(i=>R.clr[i])),uq=median(V.map(i=>U.clr[i]));
+ ph.forEach((p,pi)=>{const q=qs[pi];q.x=[];const ix=V.filter(i=>i>=p.s&&i<=p.e);
+  const ra=approach(R.raw,p.s,H);if(q.scoop&&ra&&ra.d<-.5)q.scoop=false;
+  if(ix.length<10)return;const t3=Math.max(1,Math.floor(ix.length/3)),seg=(f,a)=>avg(a.map(f));
+  const rs=seg(i=>R.db[i],ix.slice(-t3))-seg(i=>R.db[i],ix.slice(0,t3)),us=seg(i=>U.db[i],ix.slice(-t3))-seg(i=>U.db[i],ix.slice(0,t3));
+  const rl=median(ix.map(i=>R.db[i]))-rm,ul=median(ix.map(i=>U.db[i]))-um;
+  if(rs>4&&us<rs-4)q.x.push(`The original swells by ${Math.round(rs)} dB through this phrase. Grow into it.`);
+  else if(rs<-4&&us>rs+4)q.x.push(`The original fades ${Math.round(-rs)} dB towards the end. Ease off as you finish.`);
+  if(rl-ul>5)q.x.push('This is one of the big moments in the original. Give it more power than the lines around it.');
+  else if(ul-rl>5)q.x.push('You push this phrase harder than the original does. Bring it down a notch.');
+  const dq=median(ix.map(i=>U.clr[i]))-median(ix.map(i=>R.clr[i]));if(dq<0&&hnr(median(ix.map(i=>U.clr[i])))<hnr(median(ix.map(i=>R.clr[i])))-4)q.x.push('Your tone turns airy here. Firm up the sound and use less breath.')});
+ const notes=slots(R).map(n=>({s:Math.round((n.t0-R.off+H/2)/H),e:Math.round((n.t1-R.off-H/2)/H),ps:n.ps})).filter(n=>ph.some(p=>n.s>=p.s&&n.e<=p.e));
+ const vib={n:0,rOn:0,bothOn:0,uAdd:0,rL:0,uL:0,rr:[],re:[],ur:[],ue:[]};
+ for(const n of notes){if((n.e-n.s)*H<.45)continue;const a=vibOf(R.raw,n.s,n.e,H),b=vibOf(U.raw,n.s,n.e,H);if(!a||!b)continue;vib.n++;
+  if(a.on){vib.rOn++;vib.rr.push(a.rate);vib.re.push(a.ex);if(a.late)vib.rL++;if(b.on){vib.bothOn++;vib.ur.push(b.rate);vib.ue.push(b.ex);if(b.late)vib.uL++}}
+  else if(b.on){vib.uAdd++;vib.ur.push(b.rate);vib.ue.push(b.ex)}}
+ const on={n:0,uScoop:0,rScoop:0,uFall:0,ra:[],ua:[]};
+ for(const n of notes){const a=approach(R.raw,n.s,H),b=approach(U.raw,n.s,H);if(!a||!b)continue;on.n++;
+  if(a.d>-.5&&b.d<-.5)on.uScoop++;if(a.d<-.5&&b.d>-.3)on.rScoop++;if(a.d<.5&&b.d>.5)on.uFall++;
+  if(n.ps){const x=attackMs(R.db,a.j,H),y=attackMs(U.db,b.j,H);if(x!=null&&y!=null){on.ra.push(x);on.ua.push(y)}}}
+ return{rc,uc,bri:uc/rc-1,rR,uR,corr,rq,uq,vib,on,avg}}
+const hnr=q=>10*Math.log10(Math.max(1e-4,q)/Math.max(1e-4,1-q)),clar=q=>Math.round(Math.max(0,Math.min(1,hnr(q)/30))*100);
+function qualityCards(Q){
+ const pct=v=>Math.max(2,Math.min(100,v)),m=(lab,w,val,you)=>`<div class="mtr${you?' you':''}"><span>${lab}</span><i style="--w:${pct(w).toFixed(0)}%"></i><b>${esc(val)}</b></div>`,c=[];
+ const card=(t,meters,vd,tips)=>`<div class="qc"><h3>${t}</h3>${meters}<p class="vd">${esc(vd)}</p>${tips.map(x=>`<p>${esc(x)}</p>`).join('')}</div>`,spoken=[];
+ {const b=Math.round(Q.bri*100);let vd,t=[];if(Math.abs(b)<12)vd='Tone colour matches the original';
+  else if(b<0){vd=`Darker than the original by ${-b}%`;t.push('Brighten it: lift the cheeks slightly, as if half-smiling, and aim the sound forward behind your top teeth.')}
+  else{vd=`Brighter and edgier than the original by ${b}%`;t.push('Warm it up: drop the jaw a little, make more space at the back of the mouth, and push less.')}
+  if(Math.abs(b)>=12)spoken.push(vd+'.');
+  c.push(card('Timbre &amp; brightness',m('Original',(Q.rc-300)/27,`${Math.round(Q.rc).toLocaleString()} Hz`)+m('You',(Q.uc-300)/27,`${Math.round(Q.uc).toLocaleString()} Hz`,1),vd,t))}
+ {let vd,t=[];const cr=Math.round(Math.max(0,Q.corr)*100);
+  if(Q.uR<Q.rR*.6){vd='Flatter dynamics than the original';t.push('Mark the loud and soft moments: lean into the big notes and pull back on the quiet lines.')}
+  else if(Q.uR>Q.rR*1.6){vd='Louder and softer swings than the original';t.push('Keep the volume steadier, with even breath pressure across each line.')}
+  else if(Q.corr<.3){vd='Your loud moments land in different places';t.push('Listen for where the original pushes and copy those swells.')}
+  else vd='Your dynamics follow the original well';
+  if(vd[0]!=='Y'||Q.corr<.3)spoken.push(vd+'.');
+  c.push(card('Loudness (RMS) &amp; dynamics',m('Original',Q.rR/.24,`${Q.rR.toFixed(1)} dB range`)+m('You',Q.uR/.24,`${Q.uR.toFixed(1)} dB range`,1)+`<p class="note" style="margin:6px 0 0">Your loudness follows the original's rises and falls: ${cr}% match</p>`,vd,t))}
+ {const v=Q.vib,o=Q.on,A=Q.avg,t=[];let vd;const re=A(v.re),ue=A(v.ue),rr=A(v.rr),ur=A(v.ur);
+  if(v.n<2)vd='Not enough held notes to judge vibrato';
+  else if((v.rOn>=2||v.rOn>=v.n*.3)&&v.bothOn<v.rOn*.5){vd='The original uses vibrato and you mostly don’t';t.push(`On held notes the original wobbles about ${rr.toFixed(1)} times a second, ±${Math.round(re)}¢. Let the note settle, then relax the throat and let it wave gently.`)}
+  else if(v.uAdd>=Math.max(2,(v.n-v.rOn)*.25)){vd='You add vibrato where the original holds straight';t.push('Keep those held notes still and steady. Save the vibrato for where the original uses it.')}
+  else if(v.bothOn){vd='Vibrato in the right places';if(Math.abs(ur-rr)>1)t.push(`Yours is ${ur>rr?'faster':'slower'} (${ur.toFixed(1)} vs ${rr.toFixed(1)} per second). ${ur>rr?'Relax; a fast flutter usually means tension.':'Add a touch more energy to the wave.'}`);
+   if(ue>re*1.5)t.push(`Yours is wider (±${Math.round(ue)}¢ vs ±${Math.round(re)}¢). Narrow it so the pitch stays centred.`);else if(ue<re*.6)t.push(`Yours is narrower (±${Math.round(ue)}¢ vs ±${Math.round(re)}¢). Let it open up a little.`);
+   if(v.rL>=v.rOn*.5&&v.uL<v.bothOn*.3)t.push('The original holds the note straight first, then lets the vibrato bloom. Try delaying yours.')}
+  else if(!v.rOn)vd='Straight tones, like the original';else vd='Vibrato mostly matches';
+  if(o.uScoop>=Math.max(2,o.n*.2))t.push(`You scoop up into ${o.uScoop} notes the original hits cleanly. Aim for the centre of the note from the start.`);
+  if(o.rScoop>=2)t.push(`The original slides up into ${o.rScoop} notes that you hit straight. Add a small scoop there for the same style.`);
+  if(o.uFall>=Math.max(2,o.n*.2))t.push(`You come down onto ${o.uFall} notes from above. Approach them level.`);
+  const ra=median(o.ra),ua=median(o.ua);if(o.ra.length>=2&&isV(ra)&&isV(ua)){if(ua>ra+60)t.push(`Your phrase starts are soft and slow (${Math.round(ua)} ms to full volume vs ${Math.round(ra)} ms). Start more decisively.`);else if(ua<ra-60)t.push(`The original eases into its phrases (${Math.round(ra)} ms) while you hit them hard (${Math.round(ua)} ms). Soften the attack.`)}
+  if(vd[0]==='T'&&vd[4]==='o'||vd.startsWith('You add'))spoken.push(vd+'.');
+  c.push(card('Onset &amp; vibrato shape',v.n>=2?m('Original',re/.8,v.rr.length?`±${Math.round(re)}¢ · ${rr.toFixed(1)}/s`:'straight')+m('You',ue/.8,v.ur.length?`±${Math.round(ue)}¢ · ${ur.toFixed(1)}/s`:'straight',1):'',vd,t.length?t:['Your note starts match the original’s style.']))}
+ {let vd,t=[];const a=clar(Q.rq),b=clar(Q.uq);
+  if(hnr(Q.uq)<hnr(Q.rq)-3){vd='Breathier than the original';t.push('More tone, less air: start notes from a gentle hum or “ng”, then open to the vowel, and keep your breath support steady.')}
+  else if(hnr(Q.uq)>hnr(Q.rq)+3&&hnr(Q.rq)<18){vd='Clearer than the original’s airy tone';t.push('The original lets air into the sound. On softer lines, let a little breath through.')}
+  else vd='Air-to-tone balance matches';
+  if(vd[0]==='B')spoken.push(vd+'.');
+  c.push(card('Breathiness vs clarity',m('Original',a,`${a} clarity`)+m('You',b,`${b} clarity`,1),vd,t))}
+ return{html:c.join(''),spoken}}
+
 /* ---- recorded take ---- */
 async function loadTake(file){
  const M=$('takeMsg');if(!ref){M.textContent='Load a song first.';return}if(live)stopLive(true);
  M.textContent='Analysing your take…';
  try{const ab=await decode(file),tk=await analyze(ab,p=>M.textContent=`Analysing your take… ${Math.round(p*100)}%`);
   M.textContent='Lining it up with the original…';await sleep();
-  const res=compare(t=>{const i=Math.round((t-tk.off)/tk.H);return i>=0&&i<tk.m.length?tk.m[i]:NaN},-ref.dur,tk.dur,null);
+  const at=t=>{const i=Math.round((t-tk.off)/tk.H);return i>=0&&i<tk.m.length?i:-1};
+  const res=compare(t=>{const i=at(t);return i>=0?tk.m[i]:NaN},-ref.dur,tk.dur,null,{at,raw:tk.raw,db:tk.db,cen:tk.cen,clr:tk.clr});
   if(!res.empty){const lg=res.lag;voice={buf:ab,speed:1,map:t=>t+lg}}
   M.textContent=res.empty?'Couldn’t hear singing in that recording. Try again closer to the mic.':'Scored. Results are below, and your take is drawn on the lane.';show(res)}
  catch(e){M.textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}}
