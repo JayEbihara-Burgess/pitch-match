@@ -207,8 +207,8 @@ async function analyze(ab,prog){
  for(let i=0;i<len;i++){let s=0;const o=i*f;for(const c of ch)for(let j=0;j<f;j++)s+=c[o+j];x[i]=s/k}
  const W=1024,hop=256,n=Math.max(0,Math.floor((len-W)/hop)+1),rms=new Float32Array(n);
  for(let j=0;j<n;j++){let s=0;for(let i=j*hop,e=i+W;i<e;i++)s+=x[i]*x[i];rms[j]=Math.sqrt(s/W)}
- const so=Float32Array.from(rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(n*.95)]||0)),m=new Float32Array(n).fill(NaN),cen=new Float32Array(n).fill(NaN),clr=new Float32Array(n).fill(NaN),db=new Float32Array(n).fill(NaN);
- for(let j=0;j<n;j++){if(rms[j]>=thr){const fr=x.subarray(j*hop,j*hop+W),hz=yin(fr,sr);if(hz>=70&&hz<=1000){m[j]=midi(hz);cen[j]=centroid(fr,sr,hz)/hz;clr[j]=spR;db[j]=20*Math.log10(rms[j])}}if(j%400===0){prog&&prog(j/n);await sleep()}}
+ const so=Float32Array.from(rms).sort(),p95=so[Math.floor(n*.95)]||0,p10=so[Math.floor(n*.1)]||0,thr=Math.max(.0015,.015*p95,Math.min(.08*p95,4*p10)),m=new Float32Array(n).fill(NaN),cen=new Float32Array(n).fill(NaN),clr=new Float32Array(n).fill(NaN),db=new Float32Array(n).fill(NaN);
+ for(let j=0;j<n;j++){if(rms[j]>=thr){const fr=x.subarray(j*hop,j*hop+W),hz=yin(fr,sr,.25);if(hz>=70&&hz<=1000){m[j]=midi(hz);cen[j]=centroid(fr,sr,hz)/hz;clr[j]=spR;db[j]=20*Math.log10(rms[j])}}if(j%400===0){prog&&prog(j/n);await sleep()}}
  return{H:hop/sr,off:W/(2*sr),raw:m,m:clean(m),rms,cen,clr,db,dur:ab.duration}}
 function phrases(r){
  const m=r.m,gap=Math.round(.15/r.H),minL=Math.round(.2/r.H),out=[];let s=-1,last=-1;
@@ -321,7 +321,11 @@ const DEMO_LYR='Twinkle twinkle little star\nHow I wonder what you are\nUp above
 let lyr={words:[],lines:[]},tap=null,shownLine=-2;
 const lyrKey=()=>ref?`pm-lyr:${ref.name}:${Math.round(ref.dur)}`:'';
 function syl(w){w=w.toLowerCase().replace(/[^a-z']/g,'');if(!w)return 1;if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,'').replace(/^y/,'');const m=w.match(/[aeiouy]{1,2}/g);return Math.max(1,m?m.length:1)}
-function parseLyr(text){const words=[],lines=[];text.split(/\r?\n/).map(s=>s.replace(/\[[^\]]*\]/g,'').replace(/\((?:x|×)\s*\d+\)|\b(?:x|×)\d+\b/gi,'').trim()).filter(s=>s&&!/^(?:verse|chorus|pre-?chorus|bridge|intro|outro|hook|refrain|interlude)\b[^a-z]*\d*\s*:?$/i.test(s)&&!/^\(.*\)$/.test(s)).forEach((ln,li)=>{const idx=[];ln.split(/\s+/).forEach((t,k)=>{idx.push(words.length);words.push({text:t,line:li,first:k===0,t0:NaN,t1:NaN})});lines.push({w:idx})});return{words,lines,text}}
+const NOCAP=/^(I|I'm|I'll|I've|I'd|I’m|I’ll|I’ve|I’d|God|Lord|Christmas|Jesus|Santa|Mary)$/;
+function splitRunOn(ln){const ws=ln.split(/\s+/);if(ws.length<=12)return[ln];const out=[];let cur=[];
+ ws.forEach((w,i)=>{const cap=/^[A-Z]/.test(w)&&!NOCAP.test(w.replace(/[^A-Za-z'’]/g,'')),prev=ws[i-1]||'';
+  if(cur.length>=3&&(cap&&!/[A-Z]$/.test(prev)||cur.length>=12||/[.!?;]$/.test(prev)&&cur.length>=4)){out.push(cur.join(' '));cur=[]}cur.push(w)});if(cur.length)out.push(cur.join(' '));return out}
+function parseLyr(text){const words=[],lines=[];text.split(/\r?\n/).map(s=>s.replace(/\[[^\]]*\]/g,'').replace(/\((?:x|×)\s*\d+\)|\b(?:x|×)\d+\b/gi,'').trim()).flatMap(splitRunOn).filter(s=>s&&!/^(?:verse|chorus|pre-?chorus|bridge|intro|outro|hook|refrain|interlude)\b[^a-z]*\d*\s*:?$/i.test(s)&&!/^\(.*\)$/.test(s)).forEach((ln,li)=>{const idx=[];ln.split(/\s+/).forEach((t,k)=>{idx.push(words.length);words.push({text:t,line:li,first:k===0,t0:NaN,t1:NaN})});lines.push({w:idx})});return{words,lines,text}}
 function saveLyr(){try{localStorage.setItem(lyrKey(),JSON.stringify({text:lyr.text,m:!!lyr.manual,t:lyr.words.map(w=>[+w.t0.toFixed(3),+w.t1.toFixed(3)])}))}catch(e){}}
 function loadLyrics(resync){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(lyrKey())||'null')}catch(e){}
@@ -329,7 +333,10 @@ function loadLyrics(resync){
  lyr=parseLyr(text);shownLine=-2;
  if(saved&&saved.t&&saved.t.length===lyr.words.length&&(saved.m||!resync)){lyr.manual=!!saved.m;saved.t.forEach(([a,b],i)=>{lyr.words[i].t0=a;lyr.words[i].t1=b});finishLines();$('lyrMsg').textContent='Loaded your saved timing.'}
  else if(lyr.words.length)autoSync();else{$('lyrMsg').textContent='';finishLines()}}
-function finishLines(){for(const l of lyr.lines){l.t0=lyr.words[l.w[0]].t0;l.t1=lyr.words[l.w[l.w.length-1]].t1}shownLine=-2;dirty=true}
+function finishLines(){
+ const W=lyr.words;if(W.length&&W.every(w=>isV(w.t0))&&lyr.lines.some(l=>l.w.length>10)){const L=[];let cur=[];
+  W.forEach((w,i)=>{const p=W[i-1];if(cur.length&&(w.first&&cur.length>=3||cur.length>=11||cur.length>=4&&p&&w.t0-p.t1>.6)){L.push({w:cur});cur=[]}cur.push(i);w.line=L.length});if(cur.length)L.push({w:cur});lyr.lines=L}
+for(const l of lyr.lines){l.t0=lyr.words[l.w[0]].t0;l.t1=lyr.words[l.w[l.w.length-1]].t1}shownLine=-2;dirty=true}
 function slots(r){const m=r.m,e=r.rms,n=m.length,H=r.H,out=[],ps=new Set(r.phr.map(p=>p.s));let s=-1,sum=0,cnt=0,pk=0;
  const close=i=>{if(s>=0&&i-s<2){const p=out[out.length-1];if(p&&p.t1>=s*H+r.off-H*1.5)p.t1=i*H+r.off+H/2;s=-1;return}if(s>=0)out.push({t0:s*H+r.off-H/2,t1:i*H+r.off+H/2,ps:ps.has(s)||!out.length});s=-1};
  for(let i=0;i<n;i++){if(!isV(m[i])){close(i-1);continue}
