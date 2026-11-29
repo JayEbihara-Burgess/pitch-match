@@ -128,7 +128,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 <details class="take" id="lyrBox"><summary>Lyrics</summary>
  <p class="note" style="margin:6px 0 0">Your lyrics are used exactly as you type them. Auto-sync matches them to the sung notes. Sync by ear is more accurate on real songs: it listens to the vocal to place your words but never changes them, and downloads an 80 MB speech model the first time. Transcribe writes lyrics for you if you don’t have them. Paste the lyrics with one sung line per line. Auto-sync matches syllables to the notes it hears. If it drifts, use Tap to sync: play the song and tap on the first beat of each word.</p>
  <textarea id="lyrText" aria-label="Lyrics" placeholder="Paste lyrics here, one line per sung phrase"></textarea>
- <div class="bar"><button class="btn pri" id="autoSync">Auto-sync to vocal</button><button class="btn" id="earSync">Sync by ear</button><button class="btn" id="trGo">Transcribe from vocals</button><button class="btn" id="tapSync">Tap to sync</button><button class="btn sm" id="earlier">Words earlier</button><button class="btn sm" id="later">Words later</button></div>
+ <div class="bar"><button class="btn pri" id="autoSync">Auto-sync to vocal</button><button class="btn" id="earSync">Sync by ear</button><button class="btn" id="trGo">Transcribe from vocals</button><button class="btn" id="tapSync">Tap to sync (per line)</button><button class="btn sm" id="earlier">Words earlier</button><button class="btn sm" id="later">Words later</button></div>
  <p class="note" id="lyrMsg"></p>
 </details>
 <div class="bar" style="justify-content:space-between;margin-top:10px">
@@ -341,52 +341,72 @@ function slots(r){const m=r.m,e=r.rms,n=m.length,H=r.H,out=[],ps=new Set(r.phr.m
    if((pj||dip)&&i-s>=3){close(i-1);s=i;sum=0;cnt=0;pk=0}}
   sum+=m[i];cnt++;pk=Math.max(pk,e[i])}
  close(n-1);return out}
+function lineSyl(l){return l.w.reduce((a,i)=>a+syl(lyr.words[i].text),0)}
+function placeLine(l,S2,t0,t1){const W=lyr.words,sy=[];l.w.forEach(wi=>{const k=syl(W[wi].text);for(let q=0;q<k;q++)sy.push(wi)});
+ const I=sy.length,J=S2.length;
+ if(!J||I===0){let acc=0;l.w.forEach(wi=>{const k=syl(W[wi].text);W[wi].t0=t0+(t1-t0)*acc/I;acc+=k;W[wi].t1=t0+(t1-t0)*acc/I});return}
+ const INF=1e9,D=new Float32Array(I*J).fill(INF),B=new Int8Array(I*J);D[0]=0;
+ for(let j=1;j<J;j++){D[j]=D[j-1]+.35;B[j]=1}
+ for(let i=1;i<I;i++)for(let j=0;j<J;j++){const x=i*J+j;let c=D[x-J]+.6,bp=2;if(j){const c0=D[x-J-1];if(c0<=c){c=c0;bp=0}const c1=D[x-1]+.35;if(c1<c){c=c1;bp=1}}D[x]=c;B[x]=bp}
+ const occ=sy.map(()=>[INF,-1]);let i=I-1,j=J-1;
+ while(i>=0&&j>=0){occ[i][0]=Math.min(occ[i][0],j);occ[i][1]=Math.max(occ[i][1],j);if(i===0&&j===0)break;const bp=B[i*J+j];if(bp===0){i--;j--}else if(bp===1)j--;else i--}
+ const per=new Map();occ.forEach(([a,b],k)=>{for(let q=a;q<=b;q++){if(!per.has(q))per.set(q,[]);per.get(q).push(k)}});
+ const tt=sy.map(()=>[INF,-INF]);per.forEach((L,q)=>{const d=(S2[q].t1-S2[q].t0)/L.length;L.forEach((k,z)=>{tt[k][0]=Math.min(tt[k][0],S2[q].t0+z*d);tt[k][1]=Math.max(tt[k][1],S2[q].t0+(z+1)*d)})});
+ l.w.forEach(wi=>{W[wi].t0=INF;W[wi].t1=-INF});sy.forEach((wi,k)=>{W[wi].t0=Math.min(W[wi].t0,tt[k][0]);W[wi].t1=Math.max(W[wi].t1,tt[k][1])})}
+function lineRanges(S){const L=lyr.lines,K=L.length,J=S.length;if(!K||K>J)return null;const INF=1e9,c=L.map(lineSyl);
+ const gap=S.map((s,j)=>j?s.t0-S[j-1].t1:5),sc=a=>1-1.8*Math.min(gap[a],1);
+ const C=new Float32Array(K*J).fill(INF),A=new Int32Array(K*J),E=new Int32Array(K*J).fill(-1),M=new Float32Array(J),Me=new Int32Array(J);
+ for(let k=0;k<K;k++){
+  if(k===0)for(let a=0;a<J;a++){M[a]=.05*a;Me[a]=-1}
+  else{M[0]=INF;Me[0]=-1;for(let a=1;a<J;a++){const x=M[a-1]+.4,y=C[(k-1)*J+a-1];if(y<=x){M[a]=y;Me[a]=a-1}else{M[a]=x;Me[a]=Me[a-1]}}}
+  const mn=Math.max(1,Math.floor(c[k]*.4)),mx=Math.ceil(c[k]*2.5)+3;
+  for(let j=0;j<J;j++){let best=INF,ba=-1;for(let a=Math.max(0,j-mx+1);a<=j-mn+1;a++){if(M[a]>=INF)continue;const v=M[a]+2*Math.abs(Math.log((j-a+1)/c[k]))+sc(a);if(v<best){best=v;ba=a}}
+   C[k*J+j]=best;A[k*J+j]=ba;if(ba>=0)E[k*J+j]=Me[ba]}}
+ let bj=-1,bc=INF;for(let j=0;j<J;j++){const v=C[(K-1)*J+j]+.05*(J-1-j);if(v<bc){bc=v;bj=j}}if(bj<0)return null;
+ const R=new Array(K);let j=bj;for(let k=K-1;k>=0;k--){const a=A[k*J+j];R[k]=[a,j];j=E[k*J+j];if(k>0&&j<0)return null}return R}
 function autoSync(){
  if(!ref)return;lyr=parseLyr($('lyrText').value);if(!lyr.words.length){$('lyrMsg').textContent='Paste some lyrics first.';finishLines();return}
- const S=slots(ref),sy=[];lyr.words.forEach((w,wi)=>{const k=syl(w.text);for(let q=0;q<k;q++)sy.push({w:wi,ls:q===0&&w.first})});
- const I=sy.length,J=S.length;if(!J){$('lyrMsg').textContent='No sung notes found to sync to.';return}
- const INF=1e9,D=new Float32Array(I*J).fill(INF),B=new Int8Array(I*J),sc=(i,j)=>sy[i].ls?(S[j].ps?0:1):(S[j].ps?.8:0),ext=j=>.35+(S[j].ps?2:0);
- for(let j=0;j<J;j++){const a=.03*j+sc(0,j),b=j?D[j-1]+ext(j):INF;if(a<=b){D[j]=a;B[j]=0}else{D[j]=b;B[j]=1}}
- for(let i=1;i<I;i++)for(let j=0;j<J;j++){const x=i*J+j;let c=D[x-J]+.6+(sy[i].ls?1.5:0),bp=2;
-  if(j){const c0=D[x-J-1]+sc(i,j);if(c0<c){c=c0;bp=0}const c1=D[x-1]+ext(j);if(c1<c){c=c1;bp=1}}D[x]=c;B[x]=bp}
- let bj=0,bc=INF;for(let j=0;j<J;j++){const c=D[(I-1)*J+j]+.03*(J-1-j);if(c<bc){bc=c;bj=j}}
- const occ=sy.map(()=>[INF,-1]);let i=I-1,j=bj;
- while(i>=0&&j>=0){occ[i][0]=Math.min(occ[i][0],j);occ[i][1]=Math.max(occ[i][1],j);const bp=B[i*J+j];if(i===0&&bp===0)break;if(bp===0){i--;j--}else if(bp===1)j--;else i--}
- const per=new Map();occ.forEach(([a,b],k)=>{for(let q=a;q<=b;q++){if(!per.has(q))per.set(q,[]);per.get(q).push(k)}});
- const tt=sy.map(()=>[INF,-INF]);
- per.forEach((L,q)=>{const d=(S[q].t1-S[q].t0)/L.length;L.forEach((k,z)=>{tt[k][0]=Math.min(tt[k][0],S[q].t0+z*d);tt[k][1]=Math.max(tt[k][1],S[q].t0+(z+1)*d)})});
- lyr.words.forEach(w=>{w.t0=INF;w.t1=-INF});sy.forEach((s,k)=>{const w=lyr.words[s.w];w.t0=Math.min(w.t0,tt[k][0]);w.t1=Math.max(w.t1,tt[k][1])});
- finishLines();saveLyr();$('lyrMsg').textContent=`Synced ${lyr.words.length} words to ${J} sung notes. If a line drifts, use Tap to sync.`}
+ const S=slots(ref);if(!S.length){$('lyrMsg').textContent='No sung notes found to sync to.';return}
+ const R=lineRanges(S);
+ if(R)lyr.lines.forEach((l,k)=>{const[a,b]=R[k];placeLine(l,S.slice(a,b+1),S[a].t0,S[b].t1)});
+ else placeLine({w:lyr.words.map((_,i)=>i)},S,S[0].t0,S[S.length-1].t1);
+ lyr.manual=false;finishLines();saveLyr();$('lyrMsg').textContent=`Synced ${lyr.lines.length} lines to the vocal, starting each line after a breath. If a line is off, use Tap to sync (one tap per line).`}
+
 function vAt(t){const i=Math.max(0,Math.min(ref.P.length-1,Math.round((t-ref.off)/ref.H)));return ref.P[i]}
 function fill(w,t){if(!(t>w.t0))return 0;if(t>=w.t1)return 1;const a=vAt(w.t0),b=vAt(w.t1);return b>a?Math.min(1,(vAt(t)-a)/(b-a)):(t-w.t0)/(w.t1-w.t0)}
 function drawLyrics(t){
  const box=$('lyr');if(!ref){if(shownLine!==-3){box.innerHTML='<div class="hint">Lyrics appear here</div>';shownLine=-3}return}if(!lyr.disp||!lyr.disp.length||!(lyr.disp[0].t0>=0)){if(shownLine!==-1){box.innerHTML='<div class="hint">No lyrics for this song yet<div class="bar"><button class="btn sm pri" data-l="paste">Paste lyrics</button><button class="btn sm" data-l="tr">Transcribe from vocals</button></div><p class="status trs" style="margin:8px 0 0"></p></div>';shownLine=-1}return}
  let cur=0;for(let k=0;k<lyr.disp.length;k++)if(lyr.disp[k].t0-.6<=t)cur=k;
  const nxt=lyr.disp[cur+1];if(nxt&&t>lyr.disp[cur].t1+.4&&nxt.t0-t<2.5)cur++;
- if(tap)cur=lyr.words[Math.min(tap.i,lyr.words.length-1)].d;
+ if(tap){const l=lyr.lines[Math.min(tap.i,lyr.lines.length-1)];cur=lyr.words[l.w[0]].d}
  if(cur!==shownLine){shownLine=cur;const L=k=>lyr.disp[k]?lyr.disp[k].w.map(i=>`<span class="w" data-w="${i}">${esc(lyr.words[i].text)}</span>`).join(' '):'';
   box.innerHTML=`<div class="l1">${L(cur)}</div><div class="l2">${L(cur+1).replace(/class="w"/g,'class="w" style="--p:0%"')||'&nbsp;'}</div>${tap?'<button class="btn pri tapbtn" id="tapBtn">Tap</button>':''}`}
- for(const el of box.querySelectorAll('.l1 .w')){const w=lyr.words[+el.dataset.w];el.style.setProperty('--p',(tap?(+el.dataset.w<tap.i?100:0):fill(w,t)*100)+'%');el.classList.toggle('next',!!tap&&+el.dataset.w===tap.i)}}
+ for(const el of box.querySelectorAll('.l1 .w')){const w=lyr.words[+el.dataset.w];el.style.setProperty('--p',(tap?(w.line<tap.i?100:0):fill(w,t)*100)+'%');el.classList.toggle('next',!!tap&&w.line===tap.i)}}
 $('lyr').onpointerdown=e=>{if(e.target.id==='tapBtn'){e.preventDefault();doTap();return}const s=e.target.closest('.w');if(s&&!tap){const w=lyr.words[+s.dataset.w];if(w.t0>=0)seekTo(w.t0-.4)}};
 $('lyr').addEventListener('click',e=>{const b=e.target.closest('button[data-l]');if(!b)return;if(b.dataset.l==='tr')transcribe();else{$('lyrBox').open=true;$('lyrText').focus();$('lyrBox').scrollIntoView({behavior:'smooth',block:'center'})}});
 $('trGo').onclick=()=>{$('lyrBox').open=true;transcribe()};
 $('autoSync').onclick=()=>{tap=null;$('tapSync').textContent='Tap to sync';autoSync()};
+let lyrT=0;$('lyrText').addEventListener('input',()=>{clearTimeout(lyrT);lyrT=setTimeout(()=>{if(!ref||tap||trBusy)return;const text=$('lyrText').value;if(!text.trim())return;
+ const nl=parseLyr(text);if(lyr.manual&&nl.lines.length===lyr.lines.length&&nl.lines.every((l,k)=>l.w.length===lyr.lines[k].w.length)&&lyr.words.every(w=>isV(w.t0))){nl.words.forEach((w,i)=>{w.t0=lyr.words[i].t0;w.t1=lyr.words[i].t1});lyr=nl;lyr.manual=true;finishLines();saveLyr();$('lyrMsg').textContent='Lyrics updated; your tapped timing is kept.'}
+ else autoSync()},700)});
 $('earSync').onclick=()=>{tap=null;$('tapSync').textContent='Tap to sync';smartSync()};
 function shift(d){if(!lyr.words.length)return;lyr.words.forEach(w=>{w.t0+=d;w.t1+=d});finishLines();saveLyr();$('lyrMsg').textContent=`Moved all words ${d<0?'earlier':'later'} by 0.1 s.`}
 $('earlier').onclick=()=>shift(-.1);$('later').onclick=()=>shift(.1);
 $('tapSync').onclick=()=>{
  if(tap){endTap();return}if(!ref||live)return;
  if($('lyrText').value!==lyr.text||!lyr.words.length)lyr=parseLyr($('lyrText').value);if(!lyr.words.length){$('lyrMsg').textContent='Paste some lyrics first.';return}
- const t=player.currentTime;let i=lyr.words.findIndex(w=>w.t0>=t-.2);if(!(i>=0)||!(lyr.words[0].t0>=0)){i=0;seekTo(0)}
- tap={i};shownLine=-2;$('tapSync').textContent='Finish tapping';$('lyrMsg').textContent='Tap the big button (or press space) on the start of each underlined word.';
+ finishLines();const t=player.currentTime;let i=lyr.lines.findIndex(l=>l.t0>=t-.2);if(!(i>=0)||!(lyr.lines[0].t0>=0)){i=0;seekTo(0)}else seekTo(Math.max(0,lyr.lines[i].t0-2));
+ tap={i,st:{}};shownLine=-2;$('tapSync').textContent='Finish tapping';$('lyrMsg').textContent='Tap the big button (or press space) as each underlined line starts. The words inside each line are placed for you.';
  playAll().catch(()=>{});window.scrollTo({top:0,behavior:'smooth'})};
-function doTap(){if(!tap)return;const w=lyr.words[tap.i];if(!w)return;let t=player.currentTime-.05;
- let best=null;for(const s of slots(ref))if(Math.abs(s.t0-t)<.15&&(!best||Math.abs(s.t0-t)<Math.abs(best-t)))best=s.t0;w.t0=best??t;w.tapped=true;
- tap.i++;shownLine=-2;if(tap.i>=lyr.words.length)endTap()}
-function endTap(){const W=lyr.words,H=ref.H;
- for(let i=0;i<W.length;i++){if(!W[i].tapped)continue;const lim=i+1<W.length&&W[i+1].t0>W[i].t0?W[i+1].t0:W[i].t0+2.5;let e=W[i].t0+.15;
-  for(let k=Math.round((W[i].t0-ref.off)/H);k*H+ref.off<lim&&k<ref.m.length;k++)if(isV(ref.m[k]))e=k*H+ref.off+H;W[i].t1=Math.min(lim,Math.max(W[i].t0+.15,e));delete W[i].tapped}
- tap=null;player.pause();lyr.manual=true;$('tapSync').textContent='Tap to sync';finishLines();saveLyr();$('lyrMsg').textContent='Timing saved. Words now fill at the speed they’re sung.'}
+function doTap(){if(!tap||tap.i>=lyr.lines.length)return;let t=player.currentTime-.05,best=null;
+ for(const s of slots(ref))if(Math.abs(s.t0-t)<.2&&(best==null||Math.abs(s.t0-t)<Math.abs(best-t)))best=s.t0;
+ tap.st[tap.i]=best??t;tap.i++;shownLine=-2;if(tap.i>=lyr.lines.length)endTap()}
+function endTap(){const S=slots(ref),L=lyr.lines,ks=Object.keys(tap.st).map(Number).sort((a,b)=>a-b);
+ ks.forEach((k,n)=>{const a=tap.st[k],nk=ks[n+1],c=lineSyl(L[k]);let b;
+  if(nk===k+1)b=tap.st[nk];else if(L[k+1]&&isV(L[k+1].t0)&&L[k+1].t0>a)b=L[k+1].t0;else{b=a+Math.max(2,c*.45);const s=S.find(s=>s.t0<b&&s.t1>b);if(s)b=s.t1}
+  const S2=S.filter(s=>s.t0>=a-.12&&s.t0<b-.12);if(S2.length){S2[0]={...S2[0],t0:Math.min(S2[0].t0,a)};placeLine(L[k],S2,a,S2[S2.length-1].t1)}else placeLine(L[k],[],a,b)});
+ tap=null;player.pause();lyr.manual=true;$('tapSync').textContent='Tap to sync';finishLines();saveLyr();$('lyrMsg').textContent=ks.length?`Saved timing for ${ks.length} line${ks.length>1?'s':''}. Words fill at the speed they’re sung.`:'No lines tapped.'}
+
 $('speed').onchange=e=>{st.speed=+e.target.value;player.defaultPlaybackRate=player.playbackRate=st.speed;mp.defaultPlaybackRate=mp.playbackRate=st.speed;save()};
 $('oct').onchange=e=>{st.oct=e.target.checked;save();dirty=true};
 $('key').onchange=e=>{st.key=e.target.checked;save();liveKey=null;dirty=true;if(lastCmp&&!live)rescore()};
