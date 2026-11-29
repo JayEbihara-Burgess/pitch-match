@@ -81,6 +81,11 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 .mtr.you i::after{background:var(--blue)}.mtr b{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}.qc .vd{font-weight:700;margin:10px 0 2px}
 .hud{display:grid;gap:5px;margin-top:10px;width:150px;margin-left:auto}.hud div{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:6px;align-items:center;font-size:12px;color:var(--mute);text-align:left}
 .hud i{height:7px;border-radius:4px;background:var(--line);position:relative}.hud i b{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--blue);width:0;display:block;font-size:0}.hud i em{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#e4002b;border-radius:2px;left:0}
+.slots{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-start;margin-bottom:12px}
+.slot{display:flex;gap:10px;align-items:flex-start;flex:1 1 240px}.slot>b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:14px;margin-top:9px}
+.slot .status{margin:6px 0 0}.btn.fl.pri{background:var(--red);border-color:var(--red);color:#fff}.btn small{font-weight:400;opacity:.75;margin-left:6px}
+.lnk{font:inherit;background:none;border:0;color:var(--ink);text-decoration:underline;cursor:pointer;padding:4px}
+.lyr .hint .bar{justify-content:center;margin-top:10px}
 .mixer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:10px 14px;border-top:2px solid var(--ink)}
 .mixer>span{font-size:14px;color:var(--mute)}@media(max-width:600px){.mixer>span{display:none}.mixer .tg{flex:1 1 0;justify-content:center}}
 .tg{font:700 15px/1 Archivo,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
@@ -95,22 +100,19 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 <header class="band"><div class="wrap"><h1>Pitch Match</h1>
 <p class="lede">Load a song or vocal clip and it maps the melody. Sing along and your voice is drawn over the original as you go. Afterwards you get coaching on where you went sharp or flat, rushed, dragged or dropped out.</p></div></header>
 <main class="band" style="padding-top:10px"><div class="wrap">
-<div class="bar" style="margin-bottom:12px">
- <span class="btn fl">Load song or vocal<input type="file" id="refFile" accept="audio/*,video/*" aria-label="Load song or vocal"></span>
+<div class="slots">
+ <div class="slot"><b>1</b><div><span class="btn fl pri">Vocals<input type="file" id="refFile" accept="audio/*,video/*" aria-label="Load vocals or full song"></span><p class="status" id="refStatus">Building the demo melody…</p></div></div>
+ <div class="slot"><b>2</b><div><span class="btn fl">Music <small>optional</small><input type="file" id="musFile" accept="audio/*,video/*" aria-label="Load music track"></span><p class="status"><span id="musStatus">No music track</span> <button class="lnk" id="musClear" hidden>Remove</button></p></div></div>
  <button class="btn" id="demo">Demo melody</button>
- <button class="btn" id="stemsBtn" aria-expanded="false">Load vocal + music stems</button>
- <span class="status" id="refStatus">Building the demo melody…</span>
 </div>
-<div class="take" id="stemsBox" hidden style="margin:0 0 14px"><h3>Already have stems?</h3>
- <p class="note" style="margin:0 0 10px">Load the vocal-only file and the instrumental/music file from a stem splitter. You get the cleanest result this way.</p>
- <div class="bar"><span class="btn fl">Vocals file<input type="file" id="vocFile" accept="audio/*,video/*" aria-label="Vocals file"></span><span class="btn fl">Music file<input type="file" id="musFile" accept="audio/*,video/*" aria-label="Music file"></span><span class="status" id="stemsMsg"></span></div></div>
+<p class="note" style="margin:-4px 0 14px">Load the vocal-only stem in slot 1, and the instrumental in slot 2 to switch each on and off while you sing. A full song in slot 1 also works.</p>
 <div class="stage">
  <div class="fig" id="laneBox"><canvas id="lane"></canvas>
   <div class="read"><b id="rNote">–</b><span id="rCents">target note</span><div class="hud" id="hud" hidden><div>Tone<i><b id="hT"></b><em id="hTr"></em></i></div><div>Volume<i><b id="hV"></b><em id="hVr"></em></i></div><div>Clarity<i><b id="hC"></b><em id="hCr"></em></i></div></div></div>
   <div class="cue" id="cue">Press Sing to start</div>
   <div class="empty" id="empty">Loading the demo melody…</div></div>
  <div class="mixer" id="mixer" hidden><span>Hear while singing</span><button class="tg" id="tgV" aria-pressed="true">Vocals</button><button class="tg" id="tgM" aria-pressed="true">Music</button></div>
- <div class="lyr" id="lyr"><div class="hint">Add lyrics below to sing along with the words</div></div>
+ <div class="lyr" id="lyr"><div class="hint">Lyrics appear here</div></div>
  <div class="tbar">
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in song">
   <div class="grp"><button class="btn sm" id="prevP" aria-label="Previous phrase">‹ Prev</button>
@@ -124,9 +126,9 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
  </div></div>
 <p class="note">Drag the lane left or right to scrub. Tap any lyric word to jump to it. On a keyboard: space plays or pauses, the arrow keys nudge 0.1 s, and Shift + arrow skips 5 s.</p>
 <details class="take" id="lyrBox"><summary>Lyrics</summary>
- <p class="note" style="margin:6px 0 0">Paste the lyrics with one sung line per line. Auto-sync matches syllables to the notes it hears. If it drifts, use Tap to sync: play the song and tap on the first beat of each word.</p>
+ <p class="note" style="margin:6px 0 0">Transcribe listens to the vocal track and writes the lyrics with timings. It downloads an 80 MB speech model the first time, works best on an isolated vocal, and may mishear words, so check them. Or paste the lyrics with one sung line per line. Auto-sync matches syllables to the notes it hears. If it drifts, use Tap to sync: play the song and tap on the first beat of each word.</p>
  <textarea id="lyrText" aria-label="Lyrics" placeholder="Paste lyrics here, one line per sung phrase"></textarea>
- <div class="bar"><button class="btn pri" id="autoSync">Auto-sync to vocal</button><button class="btn" id="tapSync">Tap to sync</button><button class="btn sm" id="earlier">Words earlier</button><button class="btn sm" id="later">Words later</button></div>
+ <div class="bar"><button class="btn pri" id="trGo">Transcribe from vocals</button><button class="btn" id="autoSync">Auto-sync to vocal</button><button class="btn" id="tapSync">Tap to sync</button><button class="btn sm" id="earlier">Words earlier</button><button class="btn sm" id="later">Words later</button></div>
  <p class="note" id="lyrMsg"></p>
 </details>
 <div class="bar" style="justify-content:space-between;margin-top:10px">
@@ -231,20 +233,20 @@ async function setRef(ab,blob,name,o={}){
  const v=[...r.m].filter(isV).sort((a,b)=>a-b);
  if(v.length<10){S.textContent=`Couldn't find a clear melody in “${name}”. Try an isolated vocal.`;return}
  let lo=v[Math.floor(v.length*.02)]-3,hi=v[Math.floor(v.length*.98)]+3;if(hi-lo<14){const c=(hi+lo)/2;lo=c-7;hi=c+7}
- Object.assign(r,{lo,hi,phr:phrases(r),name});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;r.dbMed=median([...r.db].filter(isV));ref=r;
+ Object.assign(r,{lo,hi,phr:phrases(r),name,ab});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;r.dbMed=median([...r.db].filter(isV));ref=r;
  if(refUrl)URL.revokeObjectURL(refUrl);refUrl=URL.createObjectURL(blob);player.src=refUrl;player.defaultPlaybackRate=player.playbackRate=st.speed;
- if(!o.keepMusic){if(mpUrl)URL.revokeObjectURL(mpUrl);mpUrl=null;mp.removeAttribute('src');if(o.music)setMusic(o.music)}mp.defaultPlaybackRate=st.speed;
+ if(!o.keepMusic)clearMusic(o.demo?'':'Music track cleared for the new song');mp.defaultPlaybackRate=st.speed;userVocals=!o.demo;
 $('mixer').hidden=!mpUrl;
  liveM=shown=result=null;voice=null;stopVoice();player.muted=false;$('results').hidden=true;$('empty').hidden=true;
  S.textContent=`${name} · ${fmt(r.dur)} · ${r.phr.length} phrases · range ${nn(v[Math.floor(v.length*.05)])} to ${nn(v[Math.floor(v.length*.95)])}`;loadLyrics(o.resync);applyMix();dirty=true}
-const loadDemo=async()=>{try{const ab=await makeDemo();await setRef(ab,wav([ab.getChannelData(0)],ab.sampleRate),'Demo melody',{demo:true})}catch(e){$('refStatus').textContent='Load a song or vocal clip to begin.';$('empty').textContent='Load a song or vocal clip to begin.'}};
+const loadDemo=async()=>{musBeforeVocals=false;try{const ab=await makeDemo();await setRef(ab,wav([ab.getChannelData(0)],ab.sampleRate),'Demo melody',{demo:true})}catch(e){$('refStatus').textContent='Load a song or vocal clip to begin.';$('empty').textContent='Load a song or vocal clip to begin.'}};
 $('demo').onclick=loadDemo;
-$('refFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('refStatus').textContent='Decoding…';try{await setRef(await decode(f),f,f.name)}catch(err){$('refStatus').textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}e.target.value=''};
+$('refFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('refStatus').textContent='Decoding…';try{await setRef(await decode(f),f,f.name,{keepMusic:!!mpUrl&&musBeforeVocals});musBeforeVocals=false}catch(err){$('refStatus').textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}e.target.value=''};
 
-$('stemsBtn').onclick=()=>{const bx=$('stemsBox');bx.hidden=!bx.hidden;$('stemsBtn').setAttribute('aria-expanded',String(!bx.hidden))};
-$('vocFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const M=$('stemsMsg');M.textContent='Loading vocals…';
- try{await setRef(await decode(f),f,f.name,{stem:true,keepMusic:true});$('mixer').hidden=!mpUrl;M.textContent=mpUrl?'Vocals + music loaded.':'Vocals loaded. Now add the music file.'}catch(err){M.textContent='Couldn’t read that vocals file.'}e.target.value=''};
-$('musFile').onchange=e=>{const f=e.target.files[0];if(!f)return;setMusic(f);$('stemsMsg').textContent=ref?'Music loaded. Use the Vocals / Music switches under the lane.':'Music loaded. Now add the vocals file.';e.target.value=''};
+let userVocals=false,musBeforeVocals=false;
+function clearMusic(msg){if(mpUrl)URL.revokeObjectURL(mpUrl);const had=!!mpUrl;mpUrl=null;mp.removeAttribute('src');$('mixer').hidden=true;$('musClear').hidden=true;$('musStatus').textContent=had&&msg?msg:'No music track';applyMix()}
+$('musFile').onchange=e=>{const f=e.target.files[0];if(!f)return;setMusic(f);musBeforeVocals=!userVocals;$('musStatus').textContent=`${f.name} · use the Vocals / Music switches under the lane`;$('musClear').hidden=false;e.target.value=''};
+$('musClear').onclick=()=>clearMusic('');
 $('tgV').onclick=()=>{st.vOn=!st.vOn;save();applyMix()};$('tgM').onclick=()=>{st.mOn=!st.mOn;save();applyMix()};
 
 /* ---- drawing ---- */
@@ -350,7 +352,7 @@ function autoSync(){
 function vAt(t){const i=Math.max(0,Math.min(ref.P.length-1,Math.round((t-ref.off)/ref.H)));return ref.P[i]}
 function fill(w,t){if(!(t>w.t0))return 0;if(t>=w.t1)return 1;const a=vAt(w.t0),b=vAt(w.t1);return b>a?Math.min(1,(vAt(t)-a)/(b-a)):(t-w.t0)/(w.t1-w.t0)}
 function drawLyrics(t){
- const box=$('lyr');if(!ref||!lyr.lines.length||!(lyr.lines[0].t0>=0)){if(shownLine!==-1){box.innerHTML='<div class="hint">Add lyrics below to sing along with the words</div>';shownLine=-1}return}
+ const box=$('lyr');if(!ref||!lyr.lines.length||!(lyr.lines[0].t0>=0)){if(shownLine!==-1){box.innerHTML='<div class="hint">No lyrics for this song yet<div class="bar"><button class="btn sm pri" data-l="tr">Transcribe from vocals</button><button class="btn sm" data-l="paste">Paste lyrics</button></div><p class="status trs" style="margin:8px 0 0"></p></div>';shownLine=-1}return}
  let cur=0;for(let k=0;k<lyr.lines.length;k++)if(lyr.lines[k].t0-.6<=t)cur=k;
  const nxt=lyr.lines[cur+1];if(nxt&&t>lyr.lines[cur].t1+.4&&nxt.t0-t<2.5)cur++;
  if(tap)cur=lyr.words[Math.min(tap.i,lyr.words.length-1)].line;
@@ -358,6 +360,8 @@ function drawLyrics(t){
   box.innerHTML=`<div class="l1">${L(cur)}</div><div class="l2">${L(cur+1).replace(/class="w"/g,'class="w" style="--p:0%"')||'&nbsp;'}</div>${tap?'<button class="btn pri tapbtn" id="tapBtn">Tap</button>':''}`}
  for(const el of box.querySelectorAll('.l1 .w')){const w=lyr.words[+el.dataset.w];el.style.setProperty('--p',(tap?(+el.dataset.w<tap.i?100:0):fill(w,t)*100)+'%');el.classList.toggle('next',!!tap&&+el.dataset.w===tap.i)}}
 $('lyr').onpointerdown=e=>{if(e.target.id==='tapBtn'){e.preventDefault();doTap();return}const s=e.target.closest('.w');if(s&&!tap){const w=lyr.words[+s.dataset.w];if(w.t0>=0)seekTo(w.t0-.4)}};
+$('lyr').addEventListener('click',e=>{const b=e.target.closest('button[data-l]');if(!b)return;if(b.dataset.l==='tr')transcribe();else{$('lyrBox').open=true;$('lyrText').focus();$('lyrBox').scrollIntoView({behavior:'smooth',block:'center'})}});
+$('trGo').onclick=()=>{$('lyrBox').open=true;transcribe()};
 $('autoSync').onclick=()=>{tap=null;$('tapSync').textContent='Tap to sync';autoSync()};
 function shift(d){if(!lyr.words.length)return;lyr.words.forEach(w=>{w.t0+=d;w.t1+=d});finishLines();saveLyr();$('lyrMsg').textContent=`Moved all words ${d<0?'earlier':'later'} by 0.1 s.`}
 $('earlier').onclick=()=>shift(-.1);$('later').onclick=()=>shift(.1);
@@ -577,6 +581,48 @@ function qualityCards(Q){
   if(vd[0]==='B')spoken.push(vd+'.');
   c.push(card('Breathiness vs clarity',m('Original',a,`${a} clarity`)+m('You',b,`${b} clarity`,1),vd,t))}
  return{html:c.join(''),spoken}}
+
+/* ---- lyric transcription (Whisper in the browser, word timestamps) ---- */
+const TR_SRC=`let p=null;
+self.onmessage=async e=>{const{segs}=e.data;try{
+ if(!p){const{pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js');env.allowLocalModels=false;const seen={};p=await pipeline('automatic-speech-recognition','onnx-community/whisper-base_timestamped',{dtype:{encoder_model:'q8',decoder_model_merged:'q8'},device:'wasm',
+  progress_callback:x=>{if(x.status==='progress'&&x.total){seen[x.file]=[x.loaded,x.total];let a=0,b=0;for(const k in seen){a+=seen[k][0];b+=seen[k][1]}self.postMessage({t:'dl',loaded:a,total:b})}}})}
+ const words=[];for(let i=0;i<segs.length;i++){const s=segs[i];self.postMessage({t:'seg',i,n:segs.length});
+  const o=await p(s.audio,{return_timestamps:'word'});for(const c of(o.chunks||[])){const a=c.timestamp[0],b=c.timestamp[1];if(a==null)continue;words.push({text:c.text.trim(),t0:a+s.t,t1:(b??a+.3)+s.t})}}
+ self.postMessage({t:'done',words})}catch(err){self.postMessage({t:'err',msg:String(err&&err.message||err)})}};`;
+let trBusy=false;
+function lyrMsg(t){$('lyrMsg').textContent=t;const h=$('lyr').querySelector('.trs');if(h)h.textContent=t}
+async function transcribe(){
+ if(!ref||!ref.ab||trBusy)return;trBusy=true;$('trGo').disabled=true;lyrMsg('Preparing audio…');
+ try{const sr=16000,ab=ref.ab,oc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(ab.duration*sr),sr),src=oc.createBufferSource();
+  src.buffer=ab;src.connect(oc.destination);src.start();const pcm=(await oc.startRendering()).getChannelData(0),H=ref.H,off=ref.off;
+  const so=Float32Array.from(ref.rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(so.length*.95)]||0)),reg=[];let rs=-1,le=-9;
+  for(let i=0;i<=ref.rms.length;i++){const on=i<ref.rms.length&&ref.rms[i]>=thr;if(on){if(rs<0||(i-le)*H>1.5){if(rs>=0)reg.push([rs,le]);rs=i}le=i}}if(rs>=0)reg.push([rs,le]);
+  const segs=[];let cur=null;for(const[x,y]of reg){let a=Math.max(0,x*H+off-.5);const b=Math.min(ab.duration,y*H+off+.5);
+   while(b-a>28){if(cur){segs.push(cur);cur=null}let cut=a+28,mn=1e9;for(let t=a+20;t<a+28;t+=H){const v=ref.rms[Math.round((t-off)/H)]??0;if(v<mn){mn=v;cut=t}}segs.push({a,b:cut});a=cut}
+   if(cur&&b-cur.a<=28)cur.b=b;else{if(cur)segs.push(cur);cur={a,b}}}if(cur)segs.push(cur);
+  const S=segs.filter(s=>s.b-s.a>.3).map(s=>({t:s.a,audio:pcm.slice(Math.floor(s.a*sr),Math.floor(s.b*sr))}));
+  if(!S.length)throw new Error('no vocals');
+  const wk=new Worker(URL.createObjectURL(new Blob([TR_SRC],{type:'text/javascript'})),{type:'module'});
+  const words=await new Promise((res,rej)=>{wk.onerror=e=>rej(new Error(e.message||'worker failed'));wk.onmessage=e=>{const d=e.data;
+   if(d.t==='dl')lyrMsg(`Downloading the speech model: ${Math.round(d.loaded/d.total*100)}% (about 80 MB, first time only)`);
+   else if(d.t==='seg')lyrMsg(`Listening for lyrics… ${d.i+1} of ${d.n}`);else if(d.t==='done')res(d.words);else if(d.t==='err')rej(new Error(d.msg))};
+   wk.postMessage({segs:S},S.map(s=>s.audio.buffer))});
+  wk.terminate();applyWords(words)}
+ catch(e){console.error('transcribe',e&&e.message);lyrMsg(/fetch|network|Failed|load|import/i.test(e.message)?'Couldn’t download the speech model here. Transcription needs the GitHub Pages version and an internet connection. You can paste lyrics instead.':'Transcription didn’t work on this song. Paste the lyrics instead.')}
+ trBusy=false;$('trGo').disabled=false}
+function applyWords(ws){
+ ws=ws.filter(w=>w.text&&!/^[\[\(♪*].*|^[♪.,!?-]+$/.test(w.text)&&w.t1>w.t0-.01).sort((a,b)=>a.t0-b.t0);
+ if(!ws.length){lyrMsg('No words recognised. Paste the lyrics instead.');return}
+ const sl=slots(ref),starts=ref.phr.map(p=>p.s*ref.H+ref.off),lines=[[]];
+ ws.forEach((w,i)=>{const near=sl.reduce((b,s)=>Math.abs(s.t0-w.t0)<Math.abs(b-w.t0)?s.t0:b,1e9);if(Math.abs(near-w.t0)<.25)w.t0=near;
+  const prev=ws[i-1],L=lines[lines.length-1];
+  if(prev&&L.length&&(w.t0-prev.t1>.7||L.length>=9||(L.length>=4&&(/[.!?,]$/.test(prev.text)||starts.some(s=>s>prev.t0+.05&&s<=w.t0+.15)))))lines.push([]);lines[lines.length-1].push(w)});
+ for(let i=lines.length-1;i>0;i--)if(lines[i].length===1&&lines[i-1].length<=10&&lines[i][0].t0-lines[i-1][lines[i-1].length-1].t1<.7){lines[i-1].push(...lines[i]);lines.splice(i,1)}
+ ws.forEach((w,i)=>{const nx=ws[i+1];if(nx&&w.t1>nx.t0)w.t1=nx.t0;if(w.t1<=w.t0)w.t1=w.t0+.15});
+ const text=lines.map(l=>l.map(w=>w.text).join(' ')).join('\n');$('lyrText').value=text;
+ lyr=parseLyr(text);if(lyr.words.length===ws.length)lyr.words.forEach((w,i)=>{w.t0=ws[i].t0;w.t1=ws[i].t1});else{autoSync();return}
+ lyr.manual=true;finishLines();saveLyr();lyrMsg(`Transcribed ${ws.length} words. Fix any misheard words in the Lyrics box, then press Auto-sync to vocal.`)}
 
 /* ---- recorded take ---- */
 async function loadTake(file){
