@@ -321,7 +321,7 @@ const DEMO_LYR='Twinkle twinkle little star\nHow I wonder what you are\nUp above
 let lyr={words:[],lines:[]},tap=null,shownLine=-2;
 const lyrKey=()=>ref?`pm-lyr:${ref.name}:${Math.round(ref.dur)}`:'';
 function syl(w){w=w.toLowerCase().replace(/[^a-z']/g,'');if(!w)return 1;if(w.length<=3)return 1;w=w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/,'').replace(/^y/,'');const m=w.match(/[aeiouy]{1,2}/g);return Math.max(1,m?m.length:1)}
-function parseLyr(text){const words=[],lines=[];text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).forEach((ln,li)=>{const idx=[];ln.split(/\s+/).forEach((t,k)=>{idx.push(words.length);words.push({text:t,line:li,first:k===0,t0:NaN,t1:NaN})});lines.push({w:idx})});return{words,lines,text}}
+function parseLyr(text){const words=[],lines=[];text.split(/\r?\n/).map(s=>s.replace(/\[[^\]]*\]/g,'').replace(/\((?:x|×)\s*\d+\)|\b(?:x|×)\d+\b/gi,'').trim()).filter(s=>s&&!/^(?:verse|chorus|pre-?chorus|bridge|intro|outro|hook|refrain|interlude)\b[^a-z]*\d*\s*:?$/i.test(s)&&!/^\(.*\)$/.test(s)).forEach((ln,li)=>{const idx=[];ln.split(/\s+/).forEach((t,k)=>{idx.push(words.length);words.push({text:t,line:li,first:k===0,t0:NaN,t1:NaN})});lines.push({w:idx})});return{words,lines,text}}
 function saveLyr(){try{localStorage.setItem(lyrKey(),JSON.stringify({text:lyr.text,m:!!lyr.manual,t:lyr.words.map(w=>[+w.t0.toFixed(3),+w.t1.toFixed(3)])}))}catch(e){}}
 function loadLyrics(resync){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(lyrKey())||'null')}catch(e){}
@@ -367,7 +367,7 @@ function drawLyrics(t){
 $('lyr').onpointerdown=e=>{if(e.target.id==='tapBtn'){e.preventDefault();doTap();return}const s=e.target.closest('.w');if(s&&!tap){const w=lyr.words[+s.dataset.w];if(w.t0>=0)seekTo(w.t0-.4)}};
 $('lyr').addEventListener('click',e=>{const b=e.target.closest('button[data-l]');if(!b)return;if(b.dataset.l==='tr')transcribe();else{$('lyrBox').open=true;$('lyrText').focus();$('lyrBox').scrollIntoView({behavior:'smooth',block:'center'})}});
 $('trGo').onclick=()=>{$('lyrBox').open=true;transcribe()};
-$('autoSync').onclick=()=>{tap=null;$('tapSync').textContent='Tap to sync';autoSync()};
+$('autoSync').onclick=()=>{tap=null;$('tapSync').textContent='Tap to sync';smartSync()};
 function shift(d){if(!lyr.words.length)return;lyr.words.forEach(w=>{w.t0+=d;w.t1+=d});finishLines();saveLyr();$('lyrMsg').textContent=`Moved all words ${d<0?'earlier':'later'} by 0.1 s.`}
 $('earlier').onclick=()=>shift(-.1);$('later').onclick=()=>shift(.1);
 $('tapSync').onclick=()=>{
@@ -611,9 +611,9 @@ self.onmessage=async e=>{const{segs}=e.data;try{
  self.postMessage({t:'done',words})}catch(err){self.postMessage({t:'err',msg:String(err&&err.message||err)})}};`;
 let trBusy=false;
 function lyrMsg(t){$('lyrMsg').textContent=t;const h=$('lyr').querySelector('.trs');if(h)h.textContent=t}
-async function transcribe(){
- if(!ref||!ref.ab||trBusy)return;trBusy=true;$('trGo').disabled=true;lyrMsg('Preparing audio…');
- try{const sr=16000,ab=ref.ab,oc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(ab.duration*sr),sr),src=oc.createBufferSource();
+async function asrWords(){
+ if(ref.asr)return ref.asr;const R0=ref;lyrMsg('Preparing audio…');
+ {const sr=16000,ab=ref.ab,oc=new(window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.ceil(ab.duration*sr),sr),src=oc.createBufferSource();
   src.buffer=ab;src.connect(oc.destination);src.start();const pcm=(await oc.startRendering()).getChannelData(0),H=ref.H,off=ref.off;
   const so=Float32Array.from(ref.rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(so.length*.95)]||0)),reg=[];let rs=-1,le=-9;
   for(let i=0;i<=ref.rms.length;i++){const on=i<ref.rms.length&&ref.rms[i]>=thr;if(on){if(rs<0||(i-le)*H>1.5){if(rs>=0)reg.push([rs,le]);rs=i}le=i}}if(rs>=0)reg.push([rs,le]);
@@ -627,9 +627,12 @@ async function transcribe(){
    if(d.t==='dl')lyrMsg(`Downloading the speech model: ${Math.round(d.loaded/d.total*100)}% (about 80 MB, first time only)`);
    else if(d.t==='seg')lyrMsg(`Listening for lyrics… ${d.i+1} of ${d.n}`);else if(d.t==='done')res(d.words);else if(d.t==='err')rej(new Error(d.msg))};
    wk.postMessage({segs:S},S.map(s=>s.audio.buffer))});
-  wk.terminate();applyWords(words)}
+  wk.terminate();R0.asr=words;return words}}
+async function transcribe(){
+ if(!ref||!ref.ab||trBusy)return;trBusy=true;$('trGo').disabled=true;$('autoSync').disabled=true;
+ try{applyWords(await asrWords())}
  catch(e){console.error('transcribe',e&&e.message);lyrMsg(/fetch|network|Failed|load|import/i.test(e.message)?'Couldn’t download the speech model here. Transcription needs the GitHub Pages version and an internet connection. You can paste lyrics instead.':'Transcription didn’t work on this song. Paste the lyrics instead.')}
- trBusy=false;$('trGo').disabled=false}
+ trBusy=false;$('trGo').disabled=false;$('autoSync').disabled=false}
 function applyWords(ws){
  ws=ws.filter(w=>w.text&&!/^[\[\(♪*].*|^[♪.,!?-]+$/.test(w.text)&&w.t1>w.t0-.01).sort((a,b)=>a.t0-b.t0);
  if(!ws.length){lyrMsg('No words recognised. Paste the lyrics instead.');return}
@@ -642,6 +645,34 @@ function applyWords(ws){
  const text=lines.map(l=>l.map(w=>w.text).join(' ')).join('\n');$('lyrText').value=text;
  lyr=parseLyr(text);if(lyr.words.length===ws.length)lyr.words.forEach((w,i)=>{w.t0=ws[i].t0;w.t1=ws[i].t1});else{autoSync();return}
  lyr.manual=true;finishLines();saveLyr();lyrMsg(`Transcribed ${ws.length} words. Fix any misheard words in the Lyrics box, then press Auto-sync to vocal.`)}
+
+const normW=w=>w.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9']/g,'').replace(/'/g,'');
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function alignWords(L,A){const n=L.length,m=A.length,sim=(i,j)=>{const a=L[i],b=A[j];if(!a||!b)return 0;return 1-lev(a,b)/Math.max(a.length,b.length)};
+ const S=new Float32Array((n+1)*(m+1)),B=new Uint8Array((n+1)*(m+1)),G=-.4,at=(i,j)=>i*(m+1)+j;
+ for(let i=1;i<=n;i++){S[at(i,0)]=i*G;B[at(i,0)]=1}for(let j=1;j<=m;j++){S[at(0,j)]=j*G;B[at(0,j)]=2}
+ for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){const x=sim(i-1,j-1),d=S[at(i-1,j-1)]+(x>=.5?1+x:-1),u=S[at(i-1,j)]+G,l=S[at(i,j-1)]+G;
+  if(d>=u&&d>=l){S[at(i,j)]=d;B[at(i,j)]=0}else if(u>=l){S[at(i,j)]=u;B[at(i,j)]=1}else{S[at(i,j)]=l;B[at(i,j)]=2}}
+ const map=new Int32Array(n).fill(-1);let i=n,j=m;while(i>0&&j>0){const b=B[at(i,j)];if(b===0){if(sim(i-1,j-1)>=.5)map[i-1]=j-1;i--;j--}else if(b===1)i--;else j--}return map}
+async function smartSync(){
+ if(!ref||trBusy)return;const text=$('lyrText').value;lyr=parseLyr(text);if(!lyr.words.length){lyrMsg('Paste some lyrics first.');finishLines();return}
+ trBusy=true;$('autoSync').disabled=true;$('trGo').disabled=true;let A=null;
+ try{A=await asrWords()}catch(e){console.error('asr',e&&e.message)}
+ trBusy=false;$('autoSync').disabled=false;$('trGo').disabled=false;lyr=parseLyr(text);
+ const W=lyr.words,A2=A?A.filter(w=>normW(w.text)):[];
+ const map=A2.length?alignWords(W.map(w=>normW(w.text)),A2.map(w=>normW(w.text))):null,hits=map?[...map].filter(x=>x>=0).length:0;
+ if(!map||hits<Math.max(3,W.length*.25)){autoSync();if(!A)lyrMsg($('lyrMsg').textContent+' (Matched to the notes only. Syncing by ear needs the GitHub Pages version.)');else lyrMsg(`Only ${hits} of ${W.length} words could be heard clearly, so these were matched to the notes instead. Use Tap to sync for exact timing.`);return}
+ W.forEach((w,i)=>{if(map[i]>=0){w.t0=A2[map[i]].t0;w.t1=A2[map[i]].t1}else{w.t0=w.t1=NaN}});
+ const V=t=>vAt(t),inv=v=>{let lo=0,hi=ref.P.length-1;while(lo<hi){const md=(lo+hi)>>1;if(ref.P[md]<v)lo=md+1;else hi=md}return lo*ref.H+ref.off};
+ let i=0;while(i<W.length){if(isV(W[i].t0)){i++;continue}let j=i;while(j<W.length&&!isV(W[j].t0))j++;
+  const prev=i>0?W[i-1].t1:null,next=j<W.length?W[j].t0:null,sy=W.slice(i,j).map(w=>syl(w.text)),tot=sy.reduce((a,b)=>a+b,0);
+  let a=prev??Math.max(0,next-tot*.35),b=next??prev+tot*.35;if(b<=a)b=a+.2*(j-i);
+  const va=V(a),vb=V(b),useV=vb-va>=(j-i)*2;let acc=0;
+  for(let k=i;k<j;k++){const f0=acc/tot,f1=(acc+sy[k-i])/tot;acc+=sy[k-i];
+   W[k].t0=useV?inv(va+(vb-va)*f0):a+(b-a)*f0;W[k].t1=useV?inv(va+(vb-va)*f1):a+(b-a)*f1;if(W[k].t1<=W[k].t0)W[k].t1=W[k].t0+.12}i=j}
+ const sl=slots(ref);for(const w of W){const nr=sl.reduce((b,s)=>Math.abs(s.t0-w.t0)<Math.abs(b-w.t0)?s.t0:b,1e9);if(Math.abs(nr-w.t0)<.15)w.t0=nr}
+ for(let k=0;k<W.length-1;k++){if(W[k].t1>W[k+1].t0)W[k].t1=W[k+1].t0;if(W[k].t1<=W[k].t0)W[k].t1=W[k].t0+.1}
+ lyr.manual=false;finishLines();saveLyr();lyrMsg(`Synced ${W.length} words by listening to the vocal: ${hits} heard directly, the rest placed between them. If a line is off, use Tap to sync.`)}
 
 /* ---- recorded take ---- */
 async function loadTake(file){
