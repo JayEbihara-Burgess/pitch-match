@@ -101,7 +101,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 <p class="lede">Load a song or vocal clip and it maps the melody. Sing along and your voice is drawn over the original as you go. Afterwards you get coaching on where you went sharp or flat, rushed, dragged or dropped out.</p></div></header>
 <main class="band" style="padding-top:10px"><div class="wrap">
 <div class="slots">
- <div class="slot"><b>1</b><div><span class="btn fl pri">Vocals<input type="file" id="refFile" accept="audio/*,video/*" aria-label="Load vocals or full song"></span><p class="status" id="refStatus">Building the demo melody…</p></div></div>
+ <div class="slot"><b>1</b><div><span class="btn fl pri">Vocals<input type="file" id="refFile" accept="audio/*,video/*" aria-label="Load vocals or full song"></span><p class="status" id="refStatus">Load a vocal track to begin</p></div></div>
  <div class="slot"><b>2</b><div><span class="btn fl">Music <small>optional</small><input type="file" id="musFile" accept="audio/*,video/*" aria-label="Load music track"></span><p class="status"><span id="musStatus">No music track</span> <button class="lnk" id="musClear" hidden>Remove</button></p></div></div>
  <button class="btn" id="demo">Demo melody</button>
 </div>
@@ -110,7 +110,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
  <div class="fig" id="laneBox"><canvas id="lane"></canvas>
   <div class="read"><b id="rNote">–</b><span id="rCents">target note</span><div class="hud" id="hud" hidden><div>Tone<i><b id="hT"></b><em id="hTr"></em></i></div><div>Volume<i><b id="hV"></b><em id="hVr"></em></i></div><div>Clarity<i><b id="hC"></b><em id="hCr"></em></i></div></div></div>
   <div class="cue" id="cue">Press Sing to start</div>
-  <div class="empty" id="empty">Loading the demo melody…</div></div>
+  <div class="empty" id="empty">Load a vocal track in slot 1 to see its melody here</div></div>
  <div class="mixer" id="mixer" hidden><span>Hear while singing</span><button class="tg" id="tgV" aria-pressed="true">Vocals</button><button class="tg" id="tgM" aria-pressed="true">Music</button></div>
  <div class="lyr" id="lyr"><div class="hint">Lyrics appear here</div></div>
  <div class="tbar">
@@ -364,7 +364,7 @@ function autoSync(){
 function vAt(t){const i=Math.max(0,Math.min(ref.P.length-1,Math.round((t-ref.off)/ref.H)));return ref.P[i]}
 function fill(w,t){if(!(t>w.t0))return 0;if(t>=w.t1)return 1;const a=vAt(w.t0),b=vAt(w.t1);return b>a?Math.min(1,(vAt(t)-a)/(b-a)):(t-w.t0)/(w.t1-w.t0)}
 function drawLyrics(t){
- const box=$('lyr');if(!ref||!lyr.lines.length||!(lyr.lines[0].t0>=0)){if(shownLine!==-1){box.innerHTML='<div class="hint">No lyrics for this song yet<div class="bar"><button class="btn sm pri" data-l="tr">Transcribe from vocals</button><button class="btn sm" data-l="paste">Paste lyrics</button></div><p class="status trs" style="margin:8px 0 0"></p></div>';shownLine=-1}return}
+ const box=$('lyr');if(!ref){if(shownLine!==-3){box.innerHTML='<div class="hint">Lyrics appear here</div>';shownLine=-3}return}if(!lyr.lines.length||!(lyr.lines[0].t0>=0)){if(shownLine!==-1){box.innerHTML='<div class="hint">No lyrics for this song yet<div class="bar"><button class="btn sm pri" data-l="tr">Transcribe from vocals</button><button class="btn sm" data-l="paste">Paste lyrics</button></div><p class="status trs" style="margin:8px 0 0"></p></div>';shownLine=-1}return}
  let cur=0;for(let k=0;k<lyr.lines.length;k++)if(lyr.lines[k].t0-.6<=t)cur=k;
  const nxt=lyr.lines[cur+1];if(nxt&&t>lyr.lines[cur].t1+.4&&nxt.t0-t<2.5)cur++;
  if(tap)cur=lyr.words[Math.min(tap.i,lyr.words.length-1)].line;
@@ -703,6 +703,5 @@ function frame(){
  if(!player.paused||dirty){drawLane();updTime();dirty=false}
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-loadDemo();
 }
 </script></body></html>
