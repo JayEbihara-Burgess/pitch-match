@@ -133,7 +133,7 @@ textarea{width:100%;min-height:150px;font:16px/1.5 Archivo,sans-serif;border:2px
 </details>
 <div class="bar" style="justify-content:space-between;margin-top:10px">
  <div class="legend"><span><i style="background:var(--red)"></i>Original</span><span><i style="background:var(--blue)"></i>You, on pitch</span><span><i style="background:var(--mute)"></i>You, off pitch</span></div>
- <div class="bar"><label class="chk"><input type="checkbox" id="oct" checked>Any octave counts</label><label class="chk"><input type="checkbox" id="spk">Spoken cues while singing</label><label class="chk"><input type="checkbox" id="mon">Hear myself while singing</label><select id="mix" aria-label="What to hear on playback"><option value="ref">Hear: original</option><option value="both">Hear: original + my take</option><option value="me">Hear: my take only</option></select></div>
+ <div class="bar"><label class="chk"><input type="checkbox" id="oct" checked>Any octave counts</label><label class="chk"><input type="checkbox" id="key">Sing in my own key</label><label class="chk"><input type="checkbox" id="spk">Spoken cues while singing</label><label class="chk"><input type="checkbox" id="mon">Hear myself while singing</label><select id="mix" aria-label="What to hear on playback"><option value="ref">Hear: original</option><option value="both">Hear: original + my take</option><option value="me">Hear: my take only</option></select></div>
 </div>
 <p class="note">Wear headphones so the song doesn't leak into the mic. An isolated vocal (a cappella) tracks much better than a full mix, because instruments confuse the pitch tracker. Slow speeds keep the original key.</p>
 <div class="take" id="takeBox"><h3>No live mic? Score a recording instead</h3>
@@ -163,10 +163,10 @@ const mp=new Audio();mp.preservesPitch=true;mp.webkitPreservesPitch=true;let mpU
 function playAll(){const pr=player.play();if(mpUrl){try{mp.currentTime=player.currentTime;mp.playbackRate=player.playbackRate;mp.play().catch(()=>{})}catch(e){}}return pr}
 player.addEventListener('pause',()=>mp.pause());player.addEventListener('seeked',()=>{if(mpUrl)mp.currentTime=player.currentTime});
 player.addEventListener('ratechange',()=>{mp.playbackRate=player.playbackRate});player.addEventListener('playing',()=>{if(mpUrl&&mp.paused){mp.currentTime=player.currentTime;mp.play().catch(()=>{})}});
-let liveR=null,liveC=null,liveQ=null,hudS=null,ref=null,refUrl=null,liveM=null,shown=null,live=false,mic=null,stopAt=null,dirty=true,result=null,liveFrom=0,lastIdx=-1,ema=null,offCount=0,lastSpoke=0;
-const st={oct:true,spk:false,speed:1,mon:false,mix:'ref',vOn:true,mOn:true};
+let keyBuf=[],liveKey=null,liveR=null,liveC=null,liveQ=null,hudS=null,ref=null,refUrl=null,liveM=null,shown=null,live=false,mic=null,stopAt=null,dirty=true,result=null,liveFrom=0,lastIdx=-1,ema=null,offCount=0,lastSpoke=0;
+const st={key:false,oct:true,spk:false,speed:1,mon:false,mix:'ref',vOn:true,mOn:true};
 try{Object.assign(st,JSON.parse(localStorage.getItem('pm-opts')||'{}'))}catch(e){}
-$('oct').checked=!!st.oct;$('mon').checked=!!st.mon;$('mix').value=st.mix;$('spk').checked=!!st.spk;$('speed').value=String(st.speed);
+$('oct').checked=!!st.oct;$('key').checked=!!st.key;$('mon').checked=!!st.mon;$('mix').value=st.mix;$('spk').checked=!!st.spk;$('speed').value=String(st.speed);
 const save=()=>{try{localStorage.setItem('pm-opts',JSON.stringify(st))}catch(e){}};
 const say=t=>{try{const s=window.speechSynthesis;if(!s)return;s.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.03;s.speak(u)}catch(e){}};
 
@@ -180,18 +180,23 @@ function centroid(b,sr,f0){const{N,rev,c,sn,w,re,im}=FP;for(let i=0;i<N;i++){re[
  const bin=sr/N,M=FP.mg||(FP.mg=new Float32Array(N/2));let eh=0,et=0;for(let k=0;k<N/2;k++)M[k]=Math.hypot(re[k],im[k]);
  for(let k=Math.ceil(100/bin);k<N/2&&k*bin<=5000;k++){const fk=k*bin,nh=Math.round(fk/f0),e=M[k]*M[k];et+=e;if(nh>=1&&Math.abs(fk-nh*f0)<=Math.max(2*bin,.025*fk))eh+=e}
  spR=et?eh/et:NaN;const at=f=>{const k=Math.round(f/bin);return k>0&&k<N/2-1?(M[k-1]+M[k]+M[k+1])/3:0};let hc=0,hs=0;
- for(let h=1;h*f0<=5000;h++){const kc=Math.round(h*f0/bin),w=Math.max(2,Math.round(.025*h*f0/bin));let pk=0;for(let k=Math.max(1,kc-w);k<=Math.min(N/2-1,kc+w);k++)pk=Math.max(pk,M[k]);
-  const c=Math.max(0,pk-(at((h-.5)*f0)+at((h+.5)*f0))/2);hc+=c*h*f0;hs+=c}return hs?hc/hs:NaN}
-function yin(b,sr){
+ for(let h=1;h<=10&&h*f0<=5000;h++){const kc=Math.round(h*f0/bin),w=Math.max(2,Math.round(.025*h*f0/bin));let pk=0;for(let k=Math.max(1,kc-w);k<=Math.min(N/2-1,kc+w);k++)pk=Math.max(pk,M[k]);
+  const c=Math.max(0,pk-(at((h-.5)*f0)+at((h+.5)*f0))/2);hc+=c*h;hs+=c}return hs?hc/hs*f0:NaN}
+function yin(b,sr,fb){
  const h=b.length>>1,minT=Math.max(2,Math.floor(sr/1000)),maxT=Math.min(h-2,Math.ceil(sr/70)),d=new Float32Array(maxT+2);
  for(let t=1;t<=maxT+1;t++){let s=0;for(let i=0;i<h;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
  let run=0;for(let t=1;t<=maxT+1;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
  let mn=1;for(let t=minT;t<=maxT;t++)if(d[t]<mn)mn=d[t];yQ=Math.max(0,Math.min(1,1-mn));
  for(let t=minT;t<=maxT;t++){if(d[t]<.15){while(t<maxT&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t],e=d[t+1],den=a-2*c+e;return sr/(t+(den?(a-e)/(2*den):0))}}
+ if(fb&&mn<fb){let t=minT;for(let k=minT;k<=maxT;k++)if(d[k]<d[t])t=k;return sr/t}
  return 0}
 function clean(m){
- const n=m.length,o=new Float32Array(n).fill(NaN),w=[];
- for(let i=0;i<n;i++){if(!isV(m[i]))continue;w.length=0;for(let k=-2;k<=2;k++)if(isV(m[i+k]))w.push(m[i+k]);w.sort((a,b)=>a-b);o[i]=w[w.length>>1]}
+ const n=m.length,o=new Float32Array(n).fill(NaN),w=[],q=new Float32Array(n).fill(NaN);
+ for(let i=0;i<n;i++){if(!isV(m[i]))continue;w.length=0;for(let k=-10;k<=10;k++)if(isV(m[i+k]))w.push(m[i+k]);w.sort((a,b)=>a-b);const lm=w[w.length>>1],d=m[i]-lm;q[i]=Math.abs(d)>8?m[i]-12*Math.round(d/12):m[i]}
+ for(let i=0;i<n;i++){if(!isV(q[i]))continue;w.length=0;for(let k=-2;k<=2;k++)if(isV(q[i+k]))w.push(q[i+k]);w.sort((a,b)=>a-b);o[i]=w[w.length>>1]}
+ {const seg=[];let a=-1;for(let i=0;i<=n;i++){const v=i<n&&isV(o[i]);if(v&&a<0)a=i;else if(a>=0&&(!v||Math.abs(o[i]-o[i-1])>1.5)){seg.push([a,i-1]);a=v?i:-1}}
+  for(let j=1;j<seg.length-1;j++){const[x,y]=seg[j],P=seg[j-1],N=seg[j+1];if(y-x>=6||x-P[1]>8||N[0]-y>8)continue;const mid=o[(x+y)>>1],pv=o[P[1]],nv=o[N[0]];
+   if(Math.abs(mid-pv)>3&&Math.abs(mid-nv)>3&&Math.abs(pv-nv)<2.5)for(let k=x;k<=y;k++)o[k]=NaN}}
  let s=-1;for(let i=0;i<=n;i++){const v=i<n&&isV(o[i]);if(v&&s<0)s=i;if(!v&&s>=0){if(i-s<4)for(let k=s;k<i;k++)o[k]=NaN;s=-1}}
  for(let i=1;i<n-1;i++)if(!isV(o[i])&&isV(o[i-1])){let j=i;while(j<n&&!isV(o[j])&&j-i<3)j++;if(j<n&&isV(o[j])&&j-i<3&&Math.abs(o[j]-o[i-1])<1.5)for(let k=i;k<j;k++)o[k]=o[i-1]+(o[j]-o[i-1])*(k-i+1)/(j-i+1)}
  return o}
@@ -203,7 +208,7 @@ async function analyze(ab,prog){
  const W=1024,hop=256,n=Math.max(0,Math.floor((len-W)/hop)+1),rms=new Float32Array(n);
  for(let j=0;j<n;j++){let s=0;for(let i=j*hop,e=i+W;i<e;i++)s+=x[i]*x[i];rms[j]=Math.sqrt(s/W)}
  const so=Float32Array.from(rms).sort(),thr=Math.max(.002,.08*(so[Math.floor(n*.95)]||0)),m=new Float32Array(n).fill(NaN),cen=new Float32Array(n).fill(NaN),clr=new Float32Array(n).fill(NaN),db=new Float32Array(n).fill(NaN);
- for(let j=0;j<n;j++){if(rms[j]>=thr){const fr=x.subarray(j*hop,j*hop+W),hz=yin(fr,sr);if(hz>=70&&hz<=1000){m[j]=midi(hz);cen[j]=centroid(fr,sr,hz);clr[j]=spR;db[j]=20*Math.log10(rms[j])}}if(j%400===0){prog&&prog(j/n);await sleep()}}
+ for(let j=0;j<n;j++){if(rms[j]>=thr){const fr=x.subarray(j*hop,j*hop+W),hz=yin(fr,sr);if(hz>=70&&hz<=1000){m[j]=midi(hz);cen[j]=centroid(fr,sr,hz)/hz;clr[j]=spR;db[j]=20*Math.log10(rms[j])}}if(j%400===0){prog&&prog(j/n);await sleep()}}
  return{H:hop/sr,off:W/(2*sr),raw:m,m:clean(m),rms,cen,clr,db,dur:ab.duration}}
 function phrases(r){
  const m=r.m,gap=Math.round(.15/r.H),minL=Math.round(.2/r.H),out=[];let s=-1,last=-1;
@@ -233,12 +238,12 @@ async function setRef(ab,blob,name,o={}){
  const v=[...r.m].filter(isV).sort((a,b)=>a-b);
  if(v.length<10){S.textContent=`Couldn't find a clear melody in “${name}”. Try an isolated vocal.`;return}
  let lo=v[Math.floor(v.length*.02)]-3,hi=v[Math.floor(v.length*.98)]+3;if(hi-lo<14){const c=(hi+lo)/2;lo=c-7;hi=c+7}
- Object.assign(r,{lo,hi,phr:phrases(r),name,ab});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;r.dbMed=median([...r.db].filter(isV));ref=r;
+ Object.assign(r,{lo,hi,phr:phrases(r),name,ab});const P=new Int32Array(r.m.length+1);for(let i=0;i<r.m.length;i++)P[i+1]=P[i]+(isV(r.m[i])?1:0);r.P=P;r.dbMed=median([...r.db].filter(isV));{let j=0,pr=0,sh=0,vv=0,rl=0;for(let i=1;i<=r.m.length;i++){const a=isV(r.m[i]),b=isV(r.m[i-1]);if(b){vv++;rl++}if(a&&b){pr++;if(Math.abs(r.m[i]-r.m[i-1])>1.5)j++}if(!a&&rl){if(rl*r.H<.25)sh+=rl;rl=0}}r.hnrMed=hnr(median([...r.clr].filter(isV)));r.messy=pr&&(j/pr>.035||sh/Math.max(1,vv)>.2||r.hnrMed<10)}ref=r;
  if(refUrl)URL.revokeObjectURL(refUrl);refUrl=URL.createObjectURL(blob);player.src=refUrl;player.defaultPlaybackRate=player.playbackRate=st.speed;
  if(!o.keepMusic)clearMusic(o.demo?'':'Music track cleared for the new song');mp.defaultPlaybackRate=st.speed;userVocals=!o.demo;
 $('mixer').hidden=!mpUrl;
  liveM=shown=result=null;voice=null;stopVoice();player.muted=false;$('results').hidden=true;$('empty').hidden=true;
- S.textContent=`${name} · ${fmt(r.dur)} · ${r.phr.length} phrases · range ${nn(v[Math.floor(v.length*.05)])} to ${nn(v[Math.floor(v.length*.95)])}`;loadLyrics(o.resync);applyMix();dirty=true}
+ S.textContent=`${name} · ${fmt(r.dur)} · ${r.phr.length} phrases · range ${nn(v[Math.floor(v.length*.05)])} to ${nn(v[Math.floor(v.length*.95)])}`+(r.messy?' · ⚠ The melody in this file is messy (backing vocals, music or reverb?), so scores will be rough. An isolated lead vocal works best.':'');loadLyrics(o.resync);applyMix();dirty=true}
 const loadDemo=async()=>{musBeforeVocals=false;try{const ab=await makeDemo();await setRef(ab,wav([ab.getChannelData(0)],ab.sampleRate),'Demo melody',{demo:true})}catch(e){$('refStatus').textContent='Load a song or vocal clip to begin.';$('empty').textContent='Load a song or vocal clip to begin.'}};
 $('demo').onclick=loadDemo;
 $('refFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('refStatus').textContent='Decoding…';try{await setRef(await decode(f),f,f.name,{keepMusic:!!mpUrl&&musBeforeVocals});musBeforeVocals=false}catch(err){$('refStatus').textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}e.target.value=''};
@@ -265,7 +270,7 @@ function drawRoll(c,t0,t1,nowT){
  let pen=false;for(let i=i0;i<=i1;i++){const v=ref.m[i];if(!isV(v)){pen=false;continue}const X=x(i*H+off),Y=y(v);if(pen)g.lineTo(X,Y);else{g.moveTo(X,Y);g.lineTo(X+.1,Y);pen=true}}
  g.stroke();g.globalAlpha=1;
  if(shown){const r=Math.max(1.6,Math.min(3.2,semi*.2));for(let i=i0;i<=i1;i++){let u=shown[i];if(!isV(u))continue;const a=ref.m[i];
-  if(st.oct&&isV(a))u+=12*Math.round((a-u)/12);g.fillStyle=isV(a)&&Math.abs(u-a)<.5?C.blue:C.mute;g.beginPath();g.arc(x(i*H+off),y(Math.max(lo,Math.min(hi,u))),r,0,7);g.fill()}}
+  if(live&&st.key&&liveKey!=null)u-=liveKey;if((st.oct||st.key)&&isV(a))u+=12*Math.round((a-u)/12);g.fillStyle=isV(a)&&Math.abs(u-a)<.5?C.blue:C.mute;g.beginPath();g.arc(x(i*H+off),y(Math.max(lo,Math.min(hi,u))),r,0,7);g.fill()}}
  if(nowT!=null){g.strokeStyle=C.ink;g.lineWidth=2;g.beginPath();g.moveTo(x(nowT),0);g.lineTo(x(nowT),Hh);g.stroke()}}
 const refAt=i=>{if(!ref)return NaN;for(let k=0;k<=3;k++){if(isV(ref.m[i+k]))return ref.m[i+k];if(isV(ref.m[i-k]))return ref.m[i-k]}return NaN};
 function drawLane(){
@@ -380,6 +385,7 @@ function endTap(){const W=lyr.words,H=ref.H;
  tap=null;player.pause();lyr.manual=true;$('tapSync').textContent='Tap to sync';finishLines();saveLyr();$('lyrMsg').textContent='Timing saved. Words now fill at the speed they’re sung.'}
 $('speed').onchange=e=>{st.speed=+e.target.value;player.defaultPlaybackRate=player.playbackRate=st.speed;mp.defaultPlaybackRate=mp.playbackRate=st.speed;save()};
 $('oct').onchange=e=>{st.oct=e.target.checked;save();dirty=true};
+$('key').onchange=e=>{st.key=e.target.checked;save();liveKey=null;dirty=true;if(lastCmp&&!live)rescore()};
 $('spk').onchange=e=>{st.spk=e.target.checked;save()};
 $('sing').onclick=()=>live?stopLive():startLive();
 
@@ -395,34 +401,38 @@ async function startLive(from,until){
    const ctx=new(window.AudioContext||window.webkitAudioContext)(),an=ctx.createAnalyser(),f=Math.max(1,Math.round(ctx.sampleRate/11025));
    an.fftSize=2**Math.ceil(Math.log2(1024*f));const src=ctx.createMediaStreamSource(s);src.connect(an);
    const mon=ctx.createGain();mon.gain.value=0;src.connect(mon).connect(ctx.destination);
-   const sp=ctx.createScriptProcessor(2048,1,1),z=ctx.createGain();z.gain.value=0;src.connect(sp);sp.connect(z).connect(ctx.destination);
-   sp.onaudioprocess=e=>{if(!live||!rec||player.paused||player.seeking)return;const x=e.inputBuffer.getChannelData(0),R=ctx.sampleRate,
-    lat=.06+(ctx.outputLatency||0)+(ctx.baseLatency||0),exp=Math.round((player.currentTime-lat-x.length/R)/rec.speed*R);
+   const sp=ctx.createScriptProcessor(1024,1,1),z=ctx.createGain();z.gain.value=0;src.connect(sp);sp.connect(z).connect(ctx.destination);
+   sp.onaudioprocess=e=>{if(!live||player.paused||player.seeking)return;const x=e.inputBuffer.getChannelData(0),R=ctx.sampleRate,rg=mic.ring;
+    if(x.length>=rg.length)rg.set(x.subarray(x.length-rg.length));else{rg.copyWithin(0,x.length);rg.set(x,rg.length-x.length)}try{liveStep()}catch(_){}if(!rec)return;const 
+    lat0=.06+(ctx.outputLatency||0)+(ctx.baseLatency||0),exp=Math.round((player.currentTime-lat0-x.length/R)/rec.speed*R);
     if(Math.abs(rec.pos-exp)>.08*R)rec.pos=exp;if(rec.pos>=0&&rec.pos+x.length<rec.data.length){rec.data.set(x,rec.pos);rec.used=true}rec.pos+=x.length};
-   mic={ctx,an,f,mon,sp,sr:ctx.sampleRate/f,buf:new Float32Array(an.fftSize),dec:new Float32Array(1024)}}
+   mic={ctx,an,f,mon,sp,sr:ctx.sampleRate/f,ring:new Float32Array(1024*f),dec:new Float32Array(1024),nf:.01}}
   await mic.ctx.resume()}catch(e){noMic();return}
  if(from!=null)player.currentTime=from;else if(player.ended||player.currentTime>=ref.dur-.5)player.currentTime=0;
  liveM=new Float32Array(ref.m.length).fill(NaN);liveR=new Float32Array(ref.m.length).fill(NaN);liveC=new Float32Array(ref.m.length).fill(NaN);liveQ=new Float32Array(ref.m.length).fill(NaN);hudS=null;$('hud').hidden=false;shown=liveM;stopVoice();player.muted=false;mic.mon.gain.value=st.mon?1:0;
  rec={speed:st.speed,pos:-1,used:false,data:new Float32Array(Math.ceil((ref.dur/st.speed+2)*mic.ctx.sampleRate))};result=null;$('results').hidden=true;
- live=true;liveFrom=player.currentTime;lastIdx=-1;ema=null;offCount=0;stopAt=until??null;
+ keyBuf=[];liveKey=null;live=true;liveFrom=player.currentTime;lastIdx=-1;ema=null;offCount=0;stopAt=until??null;
  $('sing').textContent='Stop';
  try{await playAll()}catch(e){}}
 function hud(i,db,cen,q){const ri=(()=>{for(let k=0;k<=3;k++){if(isV(ref.cen[i+k]))return i+k;if(isV(ref.cen[i-k]))return i-k}return -1})();
  if(!hudS)hudS={med:db,t:0,v:0,c:0};const H=hudS;H.med+=(db-H.med)*.01;const sm=(k,x)=>H[k]+=(x-H[k])*.25;
- const tW=x=>Math.max(0,Math.min(100,(x-300)/27)),vW=x=>Math.max(0,Math.min(100,(x+15)/25*100));
+ const tW=x=>Math.max(0,Math.min(100,(x-1)/5*100)),vW=x=>Math.max(0,Math.min(100,(x+15)/25*100));
  sm('t',tW(cen));sm('v',vW(db-H.med));sm('c',clar(q));$('hT').style.width=H.t+'%';$('hV').style.width=H.v+'%';$('hC').style.width=H.c+'%';
  const show=ri>=0;for(const id of['hTr','hVr','hCr'])$(id).style.display=show?'':'none';
  if(show){$('hTr').style.left=tW(ref.cen[ri])+'%';$('hVr').style.left=vW(ref.db[ri]-ref.dbMed)+'%';$('hCr').style.left=clar(ref.clr[ri])+'%'}}
 function liveStep(){
- const{an,f,sr,buf,dec}=mic;an.getFloatTimeDomainData(buf);const o=buf.length-1024*f;let ss=0;
+ const{f,sr,ring:buf,dec}=mic;const o=0;let ss=0;
  for(let i=0;i<1024;i++){let s=0;for(let j=0;j<f;j++)s+=buf[o+i*f+j];s/=f;dec[i]=s;ss+=s*s}
- let m=NaN,fq=NaN,fc=NaN;const rmsL=Math.sqrt(ss/1024);if(rmsL>.008){const hz=yin(dec,sr);if(hz>=70&&hz<=1000){m=midi(hz);fc=centroid(dec,sr,hz);fq=spR}}
+ let m=NaN,fq=NaN,fc=NaN;const rmsL=Math.sqrt(ss/1024);mic.nf=rmsL<mic.nf?rmsL:mic.nf+(rmsL-mic.nf)*.0005;if(rmsL>Math.max(.0015,mic.nf*2.5)){const hz=yin(dec,sr,.35);if(hz>=70&&hz<=1000){m=midi(hz);fc=centroid(dec,sr,hz)/hz;fq=spR}}
  const lat=.06+(mic.ctx.outputLatency||0)+(mic.ctx.baseLatency||0),idx=Math.round((player.currentTime-lat-512/sr-ref.off)/ref.H);
- if(isV(m)&&idx>=0&&idx<liveM.length){if(lastIdx>=0&&idx>lastIdx&&idx-lastIdx<=3)for(let k=lastIdx+1;k<idx;k++)liveM[k]=m;liveM[idx]=m;liveR[idx]=20*Math.log10(rmsL);liveC[idx]=fc;liveQ[idx]=fq;lastIdx=idx;hud(idx,liveR[idx],fc,fq)}
+ if(isV(m)&&idx>=0&&idx<liveM.length){if(lastIdx>=0&&idx>lastIdx&&idx-lastIdx<=3)for(let k=lastIdx+1;k<idx;k++)liveM[k]=m;liveM[idx]=m;liveR[idx]=20*Math.log10(rmsL);liveC[idx]=fc;liveQ[idx]=fq;lastIdx=idx;if(!document.hidden)hud(idx,liveR[idx],fc,fq)}
+ if(document.hidden)return;
  const a=refAt(idx),c=$('cue');
  $('rNote').textContent=isV(m)?nn(m):'–';
- if(isV(a)&&isV(m)){let d=m-a;if(st.oct)d-=12*Math.round(d/12);ema=ema==null?d:ema*.8+d*.2;
-  const ct=Math.round(ema*100);$('rCents').textContent=`target ${nn(a)} · ${ct>0?'+':''}${ct}¢`;
+ if(isV(a)&&isV(m)&&st.key){keyBuf.push(m-a);if(keyBuf.length>300)keyBuf.shift();if(keyBuf.length>=40)liveKey=Math.round(median(keyBuf))}
+ const ka=isV(a)?a+(st.key&&liveKey!=null?liveKey:0):a;
+ if(isV(a)&&isV(m)){let d=m-ka;if(st.oct||st.key)d-=12*Math.round(d/12);ema=ema==null?d:ema*.8+d*.2;
+  const ct=Math.round(ema*100);$('rCents').textContent=`target ${nn(ka)} · ${ct>0?'+':''}${ct}¢`;
   if(Math.abs(ema)<.35){c.className='cue ok';c.textContent='On pitch';offCount=0}
   else{c.className=ema<0?'cue up':'cue down';c.textContent=ema<0?'Go higher ↑':'Go lower ↓';offCount++;
    if(st.spk&&offCount>40&&Math.abs(ema)>.6&&performance.now()-lastSpoke>3500){say(ema<0?'Higher':'Lower');lastSpoke=performance.now();offCount=0}}}
@@ -433,22 +443,26 @@ function stopLive(silent){
  if(silent)return;
  const lm=liveM,H=ref.H,off=ref.off,from=Math.round((liveFrom-off)/H),to=Math.round((player.currentTime-off)/H);
  const at=t=>{const i=Math.round((t-off)/H);return i>=0&&i<lm.length?i:-1};
- const res=compare(t=>{const i=at(t);return i>=0?lm[i]:NaN},-.6,.6,[from,to],{at,raw:lm,db:liveR,cen:liveC,clr:liveQ});
- if(rec&&rec.used){const R=mic.ctx.sampleRate,b=mic.ctx.createBuffer(1,rec.data.length,R);b.getChannelData(0).set(rec.data);const sp=rec.speed,lg=res.empty?0:res.lag;voice={buf:b,speed:sp,map:t=>(t+lg)/sp}}
+ const lc=clean(lm);const res=compare(t=>{const i=at(t);return i>=0?lc[i]:NaN},-.6,.6,[from,to],{at,raw:lm,db:liveR,cen:liveC,clr:liveQ});
+ if(rec&&rec.used){const R=mic.ctx.sampleRate,b=mic.ctx.createBuffer(1,rec.data.length,R);b.getChannelData(0).set(rec.data);const sp=rec.speed;lastCmp.voice=r=>({buf:b,speed:sp,map:t=>(t+r.lag)/sp});voice=lastCmp.voice(res)}
  rec=null;show(res);applyMix()}
 
 /* ---- scoring ---- */
+let lastCmp=null;
+function rescore(){const a=lastCmp;if(!a)return;const res=compare(...a.args);if(a.voice&&!res.empty)voice=a.voice(res);show(res)}
 function compare(sample,lagLo,lagHi,range,feat){
- const R=ref.m,n=R.length,H=ref.H,off=ref.off,fold=st.oct;
- const score=(lag,step)=>{let s=0;for(let i=0;i<n;i+=step){const a=R[i];if(!isV(a))continue;const b=sample(i*H+off+lag);if(!isV(b))continue;let d=b-a;if(fold)d=((d%12)+18)%12-6;const e=Math.abs(d);if(e<2)s+=1-e/2}return s};
- const cs=Math.max(H,Math.min(.1,(lagHi-lagLo)/40));let best=0,bs=-1;
- for(let l=lagLo;l<=lagHi;l+=cs){const s=score(l,2);if(s>bs){bs=s;best=l}}
- const c0=best;bs=-1;for(let l=c0-cs;l<=c0+cs;l+=H){const s=score(l,1);if(s>bs){bs=s;best=l}}
+ lastCmp={args:[sample,lagLo,lagHi,range,feat],voice:lastCmp&&lastCmp.args[0]===sample?lastCmp.voice:null};
+ const R=ref.m,n=R.length,H=ref.H,off=ref.off,keyM=st.key,fold=true;
+ const score=(lag,step,sh)=>{let s=0;for(let i=0;i<n;i+=step){const a=R[i];if(!isV(a))continue;const b=sample(i*H+off+lag);if(!isV(b))continue;let d=b-a-sh;if(fold)d=((d%12)+18)%12-6;const e=Math.abs(d);if(e<2)s+=1-e/2}return s};
+ const cs=Math.max(H,Math.min(.1,(lagHi-lagLo)/40));let best=0,bs=-1,sh=0;
+ for(const k0 of [0,1,2,3,4,5,6,7,8,9,10,11])for(let l=lagLo;l<=lagHi;l+=cs){const s=score(l,2,k0);if(s>bs){bs=s;best=l;sh=k0}}
+ const c0=best;bs=-1;for(let l=c0-cs;l<=c0+cs;l+=H){const s=score(l,1,sh);if(s>bs){bs=s;best=l}}
  const u=new Float32Array(n);for(let i=0;i<n;i++)u[i]=sample(i*H+off+best);
  const raw=[];for(let i=0;i<n;i++)if(isV(R[i])&&isV(u[i]))raw.push(u[i]-R[i]);
  if(raw.length<8)return{empty:true};
- const k=fold?12*Math.round(median(raw)/12):0;for(let i=0;i<n;i++)u[i]-=k;
- let ph;if(range){const pad=Math.round(.4/H);ph=ref.phr.filter(p=>p.s>=range[0]-2&&p.e<=range[1]+pad)}
+ const md=median(raw),k=keyM?Math.round(md):st.oct?12*Math.round(md/12):0;for(let i=0;i<n;i++)u[i]-=k;
+ let keyHint=null;if(!keyM){const r0=((md%12)+18)%12-6;if(Math.abs(r0)>=.8&&raw.filter(x=>Math.abs((((x-md)%12)+18)%12-6)<.7).length>raw.length*.35)keyHint=Math.round(md)}
+ let ph;if(range){ph=ref.phr.filter(p=>p.e>=range[0]+3&&p.s<=range[1]-5).map(p=>({s:Math.max(p.s,range[0]),e:Math.min(p.e,range[1])})).filter(p=>p.e-p.s>=6)}
  else{let fu=-1,lu=-1;for(let i=0;i<n;i++)if(isV(u[i])){if(fu<0)fu=i;lu=i}const pad=Math.round(1/H);ph=ref.phr.filter(p=>p.e>=fu-pad&&p.s<=lu+pad)}
  if(!ph.length)return{empty:true};
  const w=Math.round(.35/H),qs=[],all=[];let hits=0,tot=0,sung=0;
@@ -465,7 +479,7 @@ function compare(sample,lagLo,lagHi,range,feat){
   try{Q=quality(ph,qs,U)}catch(e){Q=null}}
  const acc=tot?hits/tot:0,ons=qs.filter(q=>q.on!=null&&q.cov>.3).map(q=>q.on),mOn=ons.length?ons.reduce((s,x)=>s+x,0)/ons.length:null;
  const tim=ons.length?ons.reduce((s,x)=>s+Math.max(0,1-Math.abs(x)/300),0)/ons.length:acc;
- return{u,Q,lag:best,k,qs,acc,cov:tot?sung/tot:0,bias:median(all),mOn,live:!!range,score:Math.round(100*(.75*acc+.25*tim)),t0:Math.max(0,ph[0].s*H+off-.6),t1:ph[ph.length-1].e*H+off+.6}}
+ return{u,Q,keyHint,keyM,lag:best,k,qs,acc,cov:tot?sung/tot:0,bias:median(all),mOn,live:!!range,score:Math.round(100*(.75*acc+.25*tim)),t0:Math.max(0,ph[0].s*H+off-.6),t1:ph[ph.length-1].e*H+off+.6}}
 function tipsFor(q){const t=[];
  if(q.cov<.15)return['You didn’t sing this one. Come in on the first word.'];
  if(q.cov<.6)t.push(`You dropped out for ${Math.round((1-q.cov)*100)}% of it. Keep the sound going and breathe before the phrase, not in it.`);
@@ -489,10 +503,15 @@ function show(res){
  const b=Math.round(res.bias),bias=b>12?`${b}¢ sharp on average`:b<-12?`${-b}¢ flat on average`:'Centred on the note',mo=res.mOn==null?null:Math.round(res.mOn);
  const timing=mo==null?'Not enough phrases':Math.abs(mo)<40?'On the beat':mo>0?`${mo} ms late on average`:`${-mo} ms early on average`;
  const rows=[['Pitch accuracy',`${Math.round(res.acc*100)}% within 50¢`],['Tendency',bias],['Timing',timing],['Melody covered',`${Math.round(res.cov*100)}%`]];
- if(res.k)rows.push(['Octave',`${res.k<0?'Down':'Up'} ${Math.abs(res.k/12)}, counted as a match`]);
+ const semi=x=>`${Math.abs(x)} semitone${Math.abs(x)===1?'':'s'} ${x<0?'lower':'higher'}`;
+ if(res.keyM&&res.k)rows.push(['Key',`${semi(res.k)} than the original, scored in your key`]);
+ else if(res.k)rows.push(['Octave',`${res.k<0?'Down':'Up'} ${Math.abs(res.k/12)}, counted as a match`]);
+ if(res.keyHint)rows.push(['Key',`You sang about ${semi(res.keyHint)}`]);
+ if(ref.messy)rows.push(['Original’s melody line','Messy, so treat this score as rough']);
  if(res.live&&Math.abs(res.lag)>.04)rows.push(['Device delay corrected',`${Math.round(Math.abs(res.lag)*1000)} ms`]);
  const QC=res.Q?qualityCards(res.Q):null;$('qual').innerHTML=QC?QC.html:'<p class="note">Sing a little more of the song to get a voice-quality read.</p>';
- $('stats').innerHTML=rows.map(([a,v])=>`<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('');
+ $('stats').innerHTML=rows.map(([a,v])=>`<div><span>${esc(a)}</span><b>${esc(v)}</b></div>`).join('')+(res.keyHint?'<p class="note" style="margin:10px 0 0">That looks like a different key rather than bad pitch. <button class="btn sm pri" id="rekey">Rescore in my key</button></p>':'');
+ if(res.keyHint)$('rekey').onclick=()=>{st.key=true;$('key').checked=true;save();rescore()};
  const bad=res.qs.map((q,i)=>({q,i,tips:tipsFor(q)})).filter(x=>x.tips.length||x.q.acc<.85).sort((a,b)=>a.q.acc-b.q.acc).slice(0,5);
  $('tips').innerHTML=bad.length?bad.map(x=>`<li><div class="tt">${fmt(x.q.t)}<small>${esc(nn(x.q.note))} · ${Math.round(x.q.acc*100)}%</small></div><div>${(x.tips.length?x.tips:['Nearly there. A couple of notes slipped.']).map(t=>`<p>${esc(t)}</p>`).join('')}</div><div class="acts"><button class="btn sm" data-a="hear" data-i="${x.i}">Listen</button><button class="btn sm" data-a="sing" data-i="${x.i}">Sing it</button></div></li>`).join('')
   :'<li><div class="tt">All</div><div><p>Every phrase landed within 50 cents. Try 1× speed, or a harder song.</p></div><div></div></li>';
@@ -552,7 +571,7 @@ function qualityCards(Q){
   else if(b<0){vd=`Darker than the original by ${-b}%`;t.push('Brighten it: lift the cheeks slightly, as if half-smiling, and aim the sound forward behind your top teeth.')}
   else{vd=`Brighter and edgier than the original by ${b}%`;t.push('Warm it up: drop the jaw a little, make more space at the back of the mouth, and push less.')}
   if(Math.abs(b)>=12)spoken.push(vd+'.');
-  c.push(card('Timbre &amp; brightness',m('Original',(Q.rc-300)/27,`${Math.round(Q.rc).toLocaleString()} Hz`)+m('You',(Q.uc-300)/27,`${Math.round(Q.uc).toLocaleString()} Hz`,1),vd,t))}
+  const bw=x=>(x-1)/5*100;c.push(card('Timbre &amp; brightness',m('Original',bw(Q.rc),`${Math.round(Math.max(0,bw(Q.rc)))} / 100`)+m('You',bw(Q.uc),`${Math.round(Math.max(0,bw(Q.uc)))} / 100`,1)+'<p class="note" style="margin:6px 0 0">Measured relative to the note you sing, so singing in a different key or octave doesn’t skew it.</p>',vd,t))}
  {let vd,t=[];const cr=Math.round(Math.max(0,Q.corr)*100);
   if(Q.uR<Q.rR*.6){vd='Flatter dynamics than the original';t.push('Mark the loud and soft moments: lean into the big notes and pull back on the quiet lines.')}
   else if(Q.uR>Q.rR*1.6){vd='Louder and softer swings than the original';t.push('Keep the volume steadier, with even breath pressure across each line.')}
@@ -632,7 +651,7 @@ async function loadTake(file){
   M.textContent='Lining it up with the original…';await sleep();
   const at=t=>{const i=Math.round((t-tk.off)/tk.H);return i>=0&&i<tk.m.length?i:-1};
   const res=compare(t=>{const i=at(t);return i>=0?tk.m[i]:NaN},-ref.dur,tk.dur,null,{at,raw:tk.raw,db:tk.db,cen:tk.cen,clr:tk.clr});
-  if(!res.empty){const lg=res.lag;voice={buf:ab,speed:1,map:t=>t+lg}}
+  if(!res.empty){lastCmp.voice=r=>({buf:ab,speed:1,map:t=>t+r.lag});voice=lastCmp.voice(res)}
   M.textContent=res.empty?'Couldn’t hear singing in that recording. Try again closer to the mic.':'Scored. Results are below, and your take is drawn on the lane.';show(res)}
  catch(e){M.textContent='Couldn’t read that file. Try an mp3, m4a or wav.'}}
 $('takeRec').onchange=$('takeFile').onchange=e=>{const f=e.target.files[0];if(f)loadTake(f);e.target.value=''};
@@ -641,7 +660,6 @@ $('takeRec').onchange=$('takeFile').onchange=e=>{const f=e.target.files[0];if(f)
 new ResizeObserver(()=>{dirty=true;drawOv()}).observe($('laneBox'));
 const ro2=new ResizeObserver(()=>drawOv());ro2.observe($('ovBox'));
 function frame(){
- if(live&&mic&&!player.paused)liveStep();
  if(mpUrl&&!player.paused&&!mp.paused&&Math.abs(mp.currentTime-player.currentTime)>.08)mp.currentTime=player.currentTime;
  if(stopAt!=null&&player.currentTime>=stopAt){stopAt=null;if(live)stopLive();else player.pause()}
  if(!player.paused||dirty){drawLane();updTime();dirty=false}
